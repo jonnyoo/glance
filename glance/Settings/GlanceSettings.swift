@@ -115,6 +115,8 @@ final class GlanceSettings {
         static let faceDetectionSeconds = "GlanceSettings.faceDetectionSeconds"
         static let autoRetryOnce = "GlanceSettings.autoRetryOnce"
         static let hapticFeedbackEnabled = "GlanceSettings.hapticFeedbackEnabled"
+        static let edgeLightEnabled = "GlanceSettings.edgeLightEnabled"
+        static let edgeLightSensitivity = "GlanceSettings.edgeLightSensitivity"
         static let showsInMenuBar = "GlanceSettings.showsInMenuBar"
         static let preferredDisplayID = "GlanceSettings.preferredDisplayID"
         static let preferredDisplayName = "GlanceSettings.preferredDisplayName"
@@ -213,6 +215,13 @@ final class GlanceSettings {
     /// see `NotchOverlayView`'s hover handler and `.onChange(of: controller.phase)`.
     var hapticFeedbackEnabled: Bool {
         didSet { defaults.set(hapticFeedbackEnabled, forKey: Key.hapticFeedbackEnabled) }
+    }
+    /// Lights the screen edges during a scan when the camera image is too dark — see `EdgeLightController`.
+    var edgeLightEnabled: Bool {
+        didSet { defaults.set(edgeLightEnabled, forKey: Key.edgeLightEnabled) }
+    }
+    var edgeLightSensitivity: EdgeLightSensitivity {
+        didSet { defaults.set(edgeLightSensitivity.rawValue, forKey: Key.edgeLightSensitivity) }
     }
     /// Hiding the status item does not quit Glance; a relaunch still routes
     /// through `AppDelegate.applicationShouldHandleReopen` to show Settings.
@@ -338,6 +347,10 @@ final class GlanceSettings {
             ?? 5
         autoRetryOnce = defaults.object(forKey: Key.autoRetryOnce) as? Bool ?? false
         hapticFeedbackEnabled = defaults.object(forKey: Key.hapticFeedbackEnabled) as? Bool ?? true
+        // On by default: it only ever appears mid-scan in a room too dark to recognise a face anyway.
+        edgeLightEnabled = defaults.object(forKey: Key.edgeLightEnabled) as? Bool ?? true
+        edgeLightSensitivity = (defaults.object(forKey: Key.edgeLightSensitivity) as? Int)
+            .flatMap(EdgeLightSensitivity.init(rawValue:)) ?? .standard
         // Keep the icon available for existing and new installs unless the
         // user explicitly opts into the background-only mode.
         showsInMenuBar = defaults.object(forKey: Key.showsInMenuBar) as? Bool ?? true

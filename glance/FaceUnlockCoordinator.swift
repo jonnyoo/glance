@@ -164,6 +164,7 @@ final class FaceUnlockCoordinator {
         autoRetryTask?.cancel()
         autoRetryTask = nil
         camera.stop()
+        EdgeLightController.shared.hide()
         NotchOverlayController.shared.disarm()
         // Covers isEnabled being switched off directly, keeping "disarmed" and "not listening for space" in lockstep.
         spaceKeyMonitor.stop()
@@ -263,6 +264,7 @@ final class FaceUnlockCoordinator {
         if let error = camera.errorMessage {
             statusMessage = error
             camera.stop()
+            EdgeLightController.shared.hide()
             return
         }
 
@@ -282,6 +284,7 @@ final class FaceUnlockCoordinator {
         guard generation == scanGeneration else { return }
 
         camera.stop()
+        EdgeLightController.shared.hide()
 
         switch outcome {
         case .matched:
@@ -364,6 +367,8 @@ final class FaceUnlockCoordinator {
         var lastFaceBoundingBox: CGRect?
         /// Cheap way to detect "no new camera frame yet" vs. "fresh frame" — without it a repeat frame would corrupt the liveness motion signal.
         var lastProcessedFrameID: UInt64?
+        /// Inherits an already-lit light from a superseded cycle rather than re-measuring a room the light itself brightened.
+        var edgeLight = EdgeLightDecider(alreadyOn: EdgeLightController.shared.isShown)
 
         while Date() < deadline, !Task.isCancelled,
               !requireOverlayScanning || NotchOverlayController.shared.phase == .scanning {
@@ -375,6 +380,16 @@ final class FaceUnlockCoordinator {
                 continue
             }
             lastProcessedFrameID = frame.id
+
+            // Measured before recognition, which fails outright in the dark — exactly when this matters.
+            if GlanceSettings.shared.edgeLightEnabled, edgeLight.wantsSample {
+                let image = frame.image
+                let luma = await Task.detached(priority: .userInitiated) { EdgeLightController.averageLuma(of: image) }.value
+                guard generation == scanGeneration else { return .noResolution }
+                if edgeLight.record(luma: luma, threshold: GlanceSettings.shared.edgeLightSensitivity.lumaThreshold) {
+                    EdgeLightController.shared.show()
+                }
+            }
 
             let pipeline = self.pipeline
             let previousBoundingBox = lastFaceBoundingBox
