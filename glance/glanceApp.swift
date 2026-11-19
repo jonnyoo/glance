@@ -125,6 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         if GlanceSettings.shared.hasCompletedOnboarding {
             if GlanceSettings.shared.hasAcknowledgedSecurityNotice {
                 startUpdaterIfNeeded()
+                promptToUnlockSessionAtLaunch()
             } else {
                 // Upgraded from a version before the notice existed — show it once, standalone.
                 presentPostUpdateSecurityNotice()
@@ -278,7 +279,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         guard NotchOverlayController.shared.phase != .onboarding else { return }
         OnboardingController.startPostUpdateNotice { [weak self] in
             self?.startUpdaterIfNeeded()
+            self?.promptToUnlockSessionAtLaunch()
         }
+    }
+
+    /// The session key lives only in memory, so every launch (including launch at login after a restart) starts locked and
+    /// Glance does nothing until the user authenticates. Asking right away spares them noticing it's off and finding the menu.
+    /// Skipped when there's nothing to protect yet, so this can never mint a key; cancelling just leaves Glance off.
+    private func promptToUnlockSessionAtLaunch() {
+        guard !SecureCredentialManager.isSessionUnlocked, SecureCredentialManager.hasSessionEncryptedData else { return }
+        Task { await environment.pocController.unlockSession() }
     }
 
     /// Reachable from launch (onboarding already done) or from first-run completion — `hasStartedUpdater` collapses both into "exactly once."
