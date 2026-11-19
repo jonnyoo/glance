@@ -289,6 +289,7 @@ final class FaceUnlockCoordinator {
         switch outcome {
         case .matched:
             // The unlock already happened inside observeScanWindow — this only decides whether anything is shown about it.
+            UnlockSound.playIfEnabled()
             if showsUI {
                 NotchOverlayController.shared.finish(success: true)
             }

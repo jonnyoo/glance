@@ -115,6 +115,7 @@ final class GlanceSettings {
         static let faceDetectionSeconds = "GlanceSettings.faceDetectionSeconds"
         static let autoRetryOnce = "GlanceSettings.autoRetryOnce"
         static let hapticFeedbackEnabled = "GlanceSettings.hapticFeedbackEnabled"
+        static let playUnlockSound = "GlanceSettings.playUnlockSound"
         static let edgeLightEnabled = "GlanceSettings.edgeLightEnabled"
         static let edgeLightSensitivity = "GlanceSettings.edgeLightSensitivity"
         static let showsInMenuBar = "GlanceSettings.showsInMenuBar"
@@ -215,6 +216,10 @@ final class GlanceSettings {
     /// see `NotchOverlayView`'s hover handler and `.onChange(of: controller.phase)`.
     var hapticFeedbackEnabled: Bool {
         didSet { defaults.set(hapticFeedbackEnabled, forKey: Key.hapticFeedbackEnabled) }
+    }
+    /// Chime on a successful face unlock — see `UnlockSound`.
+    var playUnlockSound: Bool {
+        didSet { defaults.set(playUnlockSound, forKey: Key.playUnlockSound) }
     }
     /// Lights the screen edges during a scan when the camera image is too dark — see `EdgeLightController`.
     var edgeLightEnabled: Bool {
@@ -347,6 +352,8 @@ final class GlanceSettings {
             ?? 5
         autoRetryOnce = defaults.object(forKey: Key.autoRetryOnce) as? Bool ?? false
         hapticFeedbackEnabled = defaults.object(forKey: Key.hapticFeedbackEnabled) as? Bool ?? true
+        // Off by default: an audible chime on the lock screen is opt-in.
+        playUnlockSound = defaults.object(forKey: Key.playUnlockSound) as? Bool ?? false
         // On by default: it only ever appears mid-scan in a room too dark to recognise a face anyway.
         edgeLightEnabled = defaults.object(forKey: Key.edgeLightEnabled) as? Bool ?? true
         edgeLightSensitivity = (defaults.object(forKey: Key.edgeLightSensitivity) as? Int)

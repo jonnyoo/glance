@@ -187,6 +187,10 @@ struct GeneralSettingsPage: View {
                         GlanceToggle(isOn: $settings.hapticFeedbackEnabled)
                     }
                     SettingsGroupDivider()
+                    SettingsRowContent(title: "Play sound on unlock") {
+                        GlanceToggle(isOn: $settings.playUnlockSound)
+                    }
+                    SettingsGroupDivider()
                     SettingsSteppedSliderRowContent(
                         title: "Face detection duration",
                         valueLabel: "\(settings.faceDetectionSeconds)s",
