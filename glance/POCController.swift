@@ -86,10 +86,18 @@ final class POCController {
 
     // MARK: - Injection
 
+    /// True while a password is being typed — a second injection must never start on top of the first.
+    private var isInjecting = false
+    /// When the last injection finished. `CGSSessionScreenIsLocked` can still read "locked" for a beat after the first
+    /// injection unlocked the Mac, so a second matching scan cycle in that window would type into the desktop.
+    private var lastInjectionAt: ContinuousClock.Instant?
+    /// Longer than the post-unlock lag, shorter than any real retry (hover/auto-retry wait out the failure hold first).
+    private static let reinjectionCooldown: Duration = .seconds(3)
+
     /// Reads + decrypts + injects the stored password, zeroing the plaintext
     /// buffer before returning. When `requireAuthoritativeLock` is true (the
-    /// auto-trigger path), refuses to inject unless the CGSession dictionary
-    /// confirms the screen is actually locked.
+    /// auto-trigger path), refuses to inject unless the screen is actually
+    /// locked — checked again before every keystroke, not just once up front.
     func injectStoredPassword(requireAuthoritativeLock: Bool = false) async {
         guard KeystrokeInjector.isAccessibilityTrusted() else {
             statusMessage = "Accessibility not granted — open System Settings and enable glance."
@@ -99,7 +107,15 @@ final class POCController {
             statusMessage = "Session locked — authenticate with Touch ID first."
             return
         }
-
+        guard !isInjecting else {
+            statusMessage = "Skipped: an injection is already in progress."
+            return
+        }
+        if let lastInjectionAt, ContinuousClock.now - lastInjectionAt < Self.reinjectionCooldown {
+            statusMessage = "Skipped: password was just typed."
+            return
+        }
+        // Cheap early-out only; the real gate is the live guard checked per keystroke below.
         if requireAuthoritativeLock {
             guard LockMonitor.isScreenActuallyLocked() else {
                 statusMessage = "Skipped: CGSession reports screen is not actually locked."
@@ -107,14 +123,26 @@ final class POCController {
             }
         }
 
+        isInjecting = true
+        defer {
+            isInjecting = false
+            lastInjectionAt = .now
+        }
+        // Taken before the Keychain read so an unlock during that read also counts.
+        let lockGuard: LockScreenGuard? = requireAuthoritativeLock ? LockScreenGuard.begin() : nil
+
         statusMessage = "Injecting…"
         do {
             try await Task.detached(priority: .userInitiated) {
                 var bytes = try SecureCredentialManager.readPassword()
                 defer { bytes.resetBytes(in: 0..<bytes.count) }
-                try KeystrokeInjector.typeAndReturn(bytes)
+                try KeystrokeInjector.typeAndReturn(bytes) {
+                    lockGuard?.isStillLocked() ?? true
+                }
             }.value
             statusMessage = "Injected stored password + Return at \(Date().formatted(date: .omitted, time: .standard))"
+        } catch KeystrokeError.lockScreenDismissed {
+            statusMessage = "Skipped: lock screen dismissed mid-injection."
         } catch {
             statusMessage = "Injection failed: \(error.localizedDescription)"
         }

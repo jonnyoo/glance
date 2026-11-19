@@ -273,6 +273,7 @@ final class FaceUnlockCoordinator {
         statusMessage = "Looking for your face…"
 
         let outcome = await observeScanWindow(
+            generation: generation,
             deadline: Date().addingTimeInterval(scanWindowDuration),
             requireOverlayScanning: showsUI
         )
@@ -347,7 +348,7 @@ final class FaceUnlockCoordinator {
     /// liveness never fails the scan by staying undecided, it just keeps scanning until `deadline`.
     /// `requireOverlayScanning` bails early once the overlay's own timeout collapses the UI — only applied when there is an
     /// overlay, since headlessly `phase` never becomes `.scanning` at all.
-    private func observeScanWindow(deadline: Date, requireOverlayScanning: Bool) async -> ScanOutcome {
+    private func observeScanWindow(generation: Int, deadline: Date, requireOverlayScanning: Bool) async -> ScanOutcome {
         let livenessEnabled = GlanceSettings.shared.livenessChecksEnabled
         let liveness = LivenessAnalyzer()
         liveness.modeProvider = { GlanceSettings.shared.livenessMode }
@@ -426,6 +427,9 @@ final class FaceUnlockCoordinator {
             }
 
             if let readyMatch, livenessConfirmed {
+                // Cancellation is cooperative, so a superseded cycle can still land a match in this iteration. Only the
+                // current cycle may type — `injectStoredPassword` also refuses a second injection, this just avoids trying.
+                guard !Task.isCancelled, generation == scanGeneration else { return .noResolution }
                 statusMessage = "Recognized — unlocking…"
                 let livenessNote = livenessEnabled
                     ? (confirmingCue.map { "live via \($0.title)" } ?? "liveness clear")
