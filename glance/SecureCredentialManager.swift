@@ -117,22 +117,26 @@ enum SecureCredentialManager {
         KeychainManager.exists(account: passwordBlobAccount)
     }
 
-    /// Prompts Touch ID and unwraps the session key, creating it Touch-ID-gated on first run. Caches only after a real gated
-    /// read-back succeeds — `SecItemAdd` alone returns success even if the user hit Cancel on the auth UI, and bridging
-    /// `LAContext.evaluatePolicy` synchronously via a semaphore deadlocks the thread pool and crashes the process.
-    /// Must succeed before `savePassword`/`readPassword`. Blocking; call from a background task.
-    nonisolated static func unlockSession(reason: String) throws {
+    /// Prompts Touch ID (or the Mac password) exactly once, then unwraps the session key — creating it Touch-ID-gated on first
+    /// run. Must succeed before `savePassword`/`readPassword`.
+    nonisolated static func unlockSession(reason: String) async throws {
         if cachedKey() != nil { return }
 
-        // The existence check, not the read, decides whether a key gets created (load-bearing): a cancelled Touch ID prompt on
-        // a user-presence item reports `errSecItemNotFound`, indistinguishable from no key — deciding on the read's error would
-        // mint a fresh key (destroying the one that decrypts existing data) on every mis-tap.
-        if KeychainManager.exists(account: sessionKeyAccount) {
-            let context = LAContext()
-            context.localizedReason = reason
+        let context = LAContext()
+        do {
+            _ = try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
+        } catch {
+            throw KeychainError.authenticationFailed
+        }
+
+        // With an already-authenticated context this read can't prompt or be cancelled, so `itemNotFound` genuinely means
+        // there is no key — unlike an interactive lookup, where a cancelled prompt also reported `errSecItemNotFound`.
+        do {
             let data = try KeychainManager.read(account: sessionKeyAccount, context: context)
             setCachedKey(SymmetricKey(data: data))
             return
+        } catch KeychainError.itemNotFound {
+            // Fall through to first-run creation.
         }
 
         // No key at all, but minting one is still destructive if data is already encrypted under a previous key (e.g. a
@@ -149,10 +153,9 @@ enum SecureCredentialManager {
             accessControl: access
         )
 
-        // Read back through the gated path rather than trusting the write — only a real read proves authentication happened.
-        let readBackContext = LAContext()
-        readBackContext.localizedReason = reason
-        let data = try KeychainManager.read(account: sessionKeyAccount, context: readBackContext)
+        // Read back through the gated path rather than trusting the write — proves the item is really readable with this
+        // authentication. Reuses `context`, so no second prompt.
+        let data = try KeychainManager.read(account: sessionKeyAccount, context: context)
         setCachedKey(SymmetricKey(data: data))
     }
 
