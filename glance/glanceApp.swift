@@ -53,6 +53,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Kept alive for the app's lifetime — a local variable would vanish (and the icon with it) once `applicationDidFinishLaunching` returns.
     private var statusItem: NSStatusItem?
+    /// Keeps the menu bar dot in step with the session locking/unlocking.
+    private var sessionChangeObserver: NSObjectProtocol?
     /// Held so `menuNeedsUpdate` can refresh this row in place rather than rebuilding the whole menu.
     private var sessionMenuItem: NSMenuItem?
     /// Hidden unless a permission is missing — see `updateStatusItemForPermissions`.
@@ -89,6 +91,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.updateStatusItemForPermissions()
         }
         environment.permissionMonitor.start()
+
+        // Posted from whichever thread locked/unlocked the session (manual, auto-lock, screen lock), hence `queue: .main`.
+        sessionChangeObserver = NotificationCenter.default.addObserver(
+            forName: .secureCredentialSessionDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateStatusItemForPermissions() }
+        }
 
         // `object: nil` deliberately — the Settings window may not exist yet (SwiftUI creates scene content lazily), and this
         // still matches it by identity in the handler below once it does close.
@@ -159,13 +168,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateStatusItemForPermissions()
     }
 
-    /// Plain mark normally; with a red dot, a tooltip and a menu row while Camera/Accessibility is missing.
+    /// Plain mark normally; with a red dot (bottom right) while the session is locked (glance is effectively off) or
+    /// Camera/Accessibility is missing. A missing permission also gets a tooltip and a menu row.
     private func updateStatusItemForPermissions() {
         guard let statusItem else { return }
         let missing = environment.permissionMonitor.missing
         let hasProblem = !missing.isEmpty
-        statusItem.button?.image = Self.menuBarIcon(withErrorBadge: hasProblem)
-        statusItem.button?.toolTip = hasProblem ? Self.permissionSummary(missing) : nil
+        let isLocked = !SecureCredentialManager.isSessionUnlocked
+        statusItem.button?.image = Self.menuBarIcon(withErrorBadge: hasProblem || isLocked)
+        statusItem.button?.toolTip = hasProblem ? Self.permissionSummary(missing) : (isLocked ? "glance is locked" : nil)
 
         permissionMenuItem?.isHidden = !hasProblem
         if hasProblem {
@@ -207,7 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             glyphRect.fill(using: .sourceAtop)
 
             let dot: CGFloat = 7
-            let dotRect = NSRect(x: rect.maxX - dot, y: rect.maxY - dot, width: dot, height: dot)
+            let dotRect = NSRect(x: rect.maxX - dot, y: rect.minY, width: dot, height: dot) // bottom right
             NSColor.systemRed.setFill()
             NSBezierPath(ovalIn: dotRect).fill()
             return true
