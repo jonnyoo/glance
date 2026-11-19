@@ -96,8 +96,8 @@ struct YourFaceSettingsPage: View {
     private var lockedState: some View {
         SettingsEmptyStateView(
             icon: "lock.fill",
-            message: "Session locked",
-            buttonTitle: isUnlocking ? "Authenticating…" : "Unlock session",
+            message: "Glance is off",
+            buttonTitle: isUnlocking ? "Authenticating…" : "Turn on with Touch ID",
             isButtonEnabled: !isUnlocking,
             caption: sessionError,
             action: unlock

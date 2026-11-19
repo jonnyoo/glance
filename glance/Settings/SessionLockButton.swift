@@ -56,8 +56,8 @@ struct SessionLockButton: View {
     }
 
     private var label: String {
-        if pocController.isSessionUnlocked { return "Session unlocked" }
-        return isUnlocking ? "Authenticating…" : "Session locked"
+        if pocController.isSessionUnlocked { return "Glance on" }
+        return isUnlocking ? "Authenticating…" : "Glance off"
     }
 
     private func toggleSession() {

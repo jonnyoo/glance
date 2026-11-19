@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UserNotifications
 
 @main
 struct glanceApp: App {
@@ -45,7 +46,7 @@ struct glanceApp: App {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {
     /// Owns the long-lived controllers so every Settings page and the menu bar's session row share the same instances instead of
     /// each spinning up its own camera/lock-monitor (see AppEnvironment.swift). Lives here rather than as `@State` because
     /// `@NSApplicationDelegateAdaptor` constructs this delegate before the scene body runs, so it's always safe to read.
@@ -55,6 +56,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     /// Keeps the menu bar dot in step with the session locking/unlocking.
     private var sessionChangeObserver: NSObjectProtocol?
+    /// Non-clickable "Glance is on/off" line. Kept separate from the action row below it so a row's text is never both the
+    /// current state and the thing clicking it would change.
+    private var sessionStatusMenuItem: NSMenuItem?
     /// Held so `menuNeedsUpdate` can refresh this row in place rather than rebuilding the whole menu.
     private var sessionMenuItem: NSMenuItem?
     /// Hidden unless a permission is missing — see `updateStatusItemForPermissions`.
@@ -92,11 +96,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         environment.permissionMonitor.start()
 
+        UNUserNotificationCenter.current().delegate = self
+
         // Posted from whichever thread locked/unlocked the session (manual, auto-lock, screen lock), hence `queue: .main`.
         sessionChangeObserver = NotificationCenter.default.addObserver(
             forName: .secureCredentialSessionDidChange, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateStatusItemForPermissions() }
+            MainActor.assumeIsolated {
+                self?.updateStatusItemForPermissions()
+                self?.updateSessionMenuItem()
+                // The "turned off" notice is stale the moment Glance is back on.
+                if SecureCredentialManager.isSessionUnlocked {
+                    UNUserNotificationCenter.current()
+                        .removeDeliveredNotifications(withIdentifiers: [SessionAutoLocker.noticeIdentifier])
+                }
+            }
         }
 
         // `object: nil` deliberately — the Settings window may not exist yet (SwiftUI creates scene content lazily), and this
@@ -129,6 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSStatusBar.system.removeStatusItem(statusItem)
             self.statusItem = nil
             sessionMenuItem = nil
+            sessionStatusMenuItem = nil
             permissionMenuItem = nil
         }
     }
@@ -147,10 +162,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(permissionItem)
         permissionMenuItem = permissionItem
 
+        // Custom view, not a title/image: AppKit greys out disabled rows (ignoring our colours) and didn't draw item images here.
+        let statusRow = NSMenuItem()
+        statusRow.view = SessionStatusRowView()
+        menu.addItem(statusRow)
+        sessionStatusMenuItem = statusRow
+
         let sessionItem = NSMenuItem(title: "", action: #selector(toggleSession), keyEquivalent: "")
         sessionItem.target = self
         menu.addItem(sessionItem)
         sessionMenuItem = sessionItem
+
+        menu.addItem(.separator())
 
         let settingsItem = NSMenuItem(title: "Settings", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settingsItem.target = self
@@ -281,14 +304,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateSessionMenuItem()
     }
 
+    /// "Glance is on/off" is the status; the row below it is the verb. Phrased as on/off rather than "session locked/unlocked"
+    /// because that's what people actually notice (it stops/starts working). Reads `SecureCredentialManager` directly —
+    /// the source of truth — since some unlock paths bypass `POCController` and leave its flag stale.
     private func updateSessionMenuItem() {
-        guard let sessionMenuItem else { return }
-        let isUnlocked = environment.pocController.isSessionUnlocked
-        sessionMenuItem.title = isUnlocked ? "Session Unlocked" : "Session Locked"
-        sessionMenuItem.image = NSImage(
-            systemSymbolName: isUnlocked ? "lock.open.fill" : "lock.fill",
-            accessibilityDescription: nil
-        )
+        let isOn = SecureCredentialManager.isSessionUnlocked
+
+        if let row = sessionStatusMenuItem {
+            (row.view as? SessionStatusRowView)?.update(isOn: isOn)
+            row.title = isOn ? "Glance is on" : "Glance is off" // not drawn; read by accessibility
+        }
+
+        if let row = sessionMenuItem {
+            row.title = isOn ? "Turn Off" : "Turn On with Touch ID…"
+            row.image = nil
+        }
+    }
+
+    // MARK: - Auto-lock notice
+
+    /// Accessory apps count as foreground, so without this the banner would be suppressed whenever Settings is frontmost.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner])
+    }
+
+    /// Clicking the notice goes straight to the Touch ID prompt.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let isAutoLockNotice = response.notification.request.identifier == SessionAutoLocker.noticeIdentifier
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                if isAutoLockNotice, !SecureCredentialManager.isSessionUnlocked { self?.toggleSession() }
+            }
+        }
+        completionHandler()
     }
 
     /// Locking is immediate; unlocking prompts Touch ID, so this can't be a plain synchronous action for that branch.
@@ -297,7 +353,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             presentPostUpdateSecurityNotice()
             return
         }
-        if environment.pocController.isSessionUnlocked {
+        if SecureCredentialManager.isSessionUnlocked {
             environment.pocController.lockSession()
         } else {
             Task { await environment.pocController.unlockSession() }
@@ -375,5 +431,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let window = NSApp.windows.first(where: { $0.canBecomeMain }) {
             window.makeKeyAndOrderFront(nil)
         }
+    }
+}
+
+/// Non-interactive "● Glance is on/off" row for the menu bar menu.
+private final class SessionStatusRowView: NSView {
+    private let dot = NSView()
+    private let label = NSTextField(labelWithString: "")
+
+    init() {
+        super.init(frame: NSRect(x: 0, y: 0, width: 220, height: 22))
+        autoresizingMask = [.width]
+        dot.wantsLayer = true
+        dot.layer?.cornerRadius = 4
+        dot.frame = NSRect(x: 18, y: 7, width: 8, height: 8)
+        label.font = .menuFont(ofSize: 0)
+        label.textColor = .labelColor
+        label.sizeToFit()
+        label.frame.origin = NSPoint(x: 30, y: (22 - label.frame.height) / 2)
+        addSubview(dot)
+        addSubview(label)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func update(isOn: Bool) {
+        dot.layer?.backgroundColor = (isOn ? NSColor.systemGreen : NSColor.systemRed).cgColor
+        label.stringValue = isOn ? "Glance is on" : "Glance is off"
+        label.sizeToFit()
+        label.frame.origin = NSPoint(x: 32, y: (22 - label.frame.height) / 2)
     }
 }
