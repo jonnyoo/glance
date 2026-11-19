@@ -27,6 +27,8 @@ enum OnboardingStep: String, CaseIterable {
     case name
     case password
     case liveness
+    case animationStyle
+    case triggers
     case complete
 
     var previous: OnboardingStep? {
@@ -39,7 +41,9 @@ enum OnboardingStep: String, CaseIterable {
     /// only, and complete/intro have just one side.
     var showsBackButton: Bool {
         switch self {
-        case .securityNotice, .permissions, .preSetup, .selectCamera, .name, .password, .liveness: return true
+        case .securityNotice, .permissions, .preSetup, .selectCamera, .name, .password, .liveness,
+             .animationStyle, .triggers:
+            return true
         case .intro, .enroll, .complete: return false
         }
     }
@@ -47,12 +51,14 @@ enum OnboardingStep: String, CaseIterable {
     /// Where a first-run flow should resume if the app quit on this step. `.enroll`,
     /// `.name`, and `.password` all depend on in-memory state a fresh launch doesn't
     /// have, so they collapse back to `.preSetup` rather than resuming into a step
-    /// whose prerequisites no longer exist. `.liveness` only edits `GlanceSettings`, so
-    /// it resumes in place.
+    /// whose prerequisites no longer exist. `.liveness`, `.animationStyle` and `.triggers`
+    /// only edit `GlanceSettings`, so they resume in place.
     var resumeTarget: OnboardingStep {
         switch self {
         case .enroll, .name, .password: return .preSetup
-        case .intro, .securityNotice, .permissions, .preSetup, .selectCamera, .liveness, .complete: return self
+        case .intro, .securityNotice, .permissions, .preSetup, .selectCamera, .liveness, .animationStyle,
+             .triggers, .complete:
+            return self
         }
     }
 }
@@ -578,7 +584,9 @@ final class OnboardingController {
                 case .enroll: break // advances automatically on completion
                 case .name: break // handled by confirmName()
                 case .password: break // handled by finish(password:)
-                case .liveness: step = .complete
+                case .liveness: step = .animationStyle
+                case .animationStyle: step = .triggers
+                case .triggers: step = .complete
                 case .complete: break
                 }
             }
@@ -593,7 +601,7 @@ final class OnboardingController {
         case .complete where isPostUpdateNotice:
             GlanceSettings.shared.hasAcknowledgedSecurityNotice = true
             scheduleCompletionDismiss()
-        case .complete where leavingStep == .liveness:
+        case .complete where leavingStep == .triggers:
             scheduleCompletionDismiss()
         default: break
         }

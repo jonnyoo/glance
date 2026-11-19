@@ -703,7 +703,7 @@ struct UnlockAnimationPicker: View {
                     previewHeight: SettingsMetrics.unlockAnimationOptionPreviewSize.height,
                     previewWidth: SettingsMetrics.unlockAnimationOptionPreviewSize.width
                 ) {
-                    preview(for: style, isSelected: selection == style)
+                    UnlockAnimationStylePreview(style: style)
                 }
             }
         }
@@ -721,11 +721,15 @@ struct UnlockAnimationPicker: View {
             NotchOverlayController.shared.finish(success: true)
         }
     }
+}
 
-    /// A black pill (minimal) or rounded panel (original), each showing the
-    /// real unlock animation's still frame
-    @ViewBuilder
-    private func preview(for style: UnlockAnimationStyle, isSelected: Bool) -> some View {
+/// A tile's artwork for one unlock animation style: a black pill (minimal) or
+/// rounded panel (original), each showing the real unlock animation's still
+/// frame. Shared by Settings' `UnlockAnimationPicker` and onboarding.
+struct UnlockAnimationStylePreview: View {
+    let style: UnlockAnimationStyle
+
+    var body: some View {
         switch style {
         case .minimal:
             HStack(spacing: 6) {
@@ -755,7 +759,6 @@ struct UnlockAnimationPicker: View {
         }
     }
 }
-
 
 private struct UnlockStillThumbnail: View {
     var body: some View {
@@ -820,23 +823,38 @@ struct UnlockTriggerPicker: View {
 
     var body: some View {
         SettingsLabeledOptionRow(title: "Triggers", subtitle: "Select multiple") {
-            ForEach(UnlockTrigger.allCases) { trigger in
-                let isSelected = selection.contains(trigger)
-                SettingsOptionTile(
-                    title: trigger.title,
-                    isSelected: isSelected,
-                    action: { toggle(trigger, isSelected: isSelected) },
-                    previewHeight: SettingsMetrics.triggerOptionPreviewSize.height,
-                    previewWidth: SettingsMetrics.triggerOptionPreviewSize.width
-                ) {
-                    Image(systemName: trigger.iconName)
-                        .font(.system(size: 16, weight: .regular))
-                        .foregroundStyle(SettingsOptionTile<EmptyView>.previewTint(isSelected: isSelected))
-                }
-            }
+            UnlockTriggerTiles(
+                selection: $selection,
+                tileWidth: SettingsMetrics.triggerOptionPreviewSize.width
+            )
         }
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.4)
+    }
+}
+
+/// The trigger tiles on their own, for `UnlockTriggerPicker` and onboarding's
+/// Triggers step. Tiles toggle; the last remaining selection is sticky.
+struct UnlockTriggerTiles: View {
+    @Binding var selection: Set<UnlockTrigger>
+    /// `nil` shares the available width equally between the tiles.
+    var tileWidth: CGFloat? = nil
+
+    var body: some View {
+        ForEach(UnlockTrigger.allCases) { trigger in
+            let isSelected = selection.contains(trigger)
+            SettingsOptionTile(
+                title: trigger.title,
+                isSelected: isSelected,
+                action: { toggle(trigger, isSelected: isSelected) },
+                previewHeight: SettingsMetrics.triggerOptionPreviewSize.height,
+                previewWidth: tileWidth
+            ) {
+                Image(systemName: trigger.iconName)
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(SettingsOptionTile<EmptyView>.previewTint(isSelected: isSelected))
+            }
+        }
     }
 
     private func toggle(_ trigger: UnlockTrigger, isSelected: Bool) {

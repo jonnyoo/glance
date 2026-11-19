@@ -251,6 +251,38 @@ final class NotchOverlayController {
         }
     }
 
+    /// The in-flight onboarding animation preview, if any — see `previewUnlockAnimationDuringOnboarding`.
+    private var onboardingPreviewTask: Task<Void, Never>?
+
+    /// Onboarding's Animation style step: temporarily swaps the onboarding panel for a real
+    /// scan → unlock cycle in `style`, then hands the panel back to the same onboarding
+    /// controller (instead of collapsing, as `finish(success:)` would). `.none` shows no animation.
+    func previewUnlockAnimationDuringOnboarding(_ style: UnlockAnimationStyle) {
+        guard style != .none else { return }
+        // Only reachable from the onboarding panel itself, so a preview is never
+        // already running here — the panel is showing scan content until it ends.
+        guard case .onboarding(let onboarding) = content else { return }
+        onboardingPreviewTask?.cancel()
+        activeUnlockStyle = style
+        content = .scan(.idle)
+        phase = .scanning
+        updateInteractivity()
+
+        onboardingPreviewTask = Task { [weak self] in
+            // Same scan hold as Settings' preview (`UnlockAnimationPicker`).
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let self, !Task.isCancelled, case .scan = self.content else { return }
+            self.content = .scan(.success)
+            self.phase = .success
+            self.updateInteractivity()
+            try? await Task.sleep(for: self.successHoldDuration)
+            guard case .scan = self.content else { return }
+            self.content = .onboarding(onboarding)
+            self.phase = .onboarding
+            self.updateInteractivity()
+        }
+    }
+
     /// Gracefully shrinks the onboarding panel away and hides the window; guarded by
     /// re-checking `content` so a concurrently-started scan cycle can't be interrupted.
     func dismissOnboarding() {

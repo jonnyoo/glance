@@ -584,13 +584,140 @@ private struct OnboardingLivenessPicker: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        // The notch panel is always black, but the tiles' colors adapt to the
-        // system appearance — pin them to their dark variants.
-        .environment(\.colorScheme, .dark)
+        .onboardingOptionTileColors()
     }
 }
 
-// MARK: - 12. Complete
+// MARK: - 12. Animation style
+
+/// Picks the unlock animation. Each tap saves the setting and plays that style's real
+/// scan → unlock cycle in the notch, which then hands the panel back to this step.
+struct AnimationStyleStepView: View {
+    let controller: OnboardingController
+    @Bindable private var settings = GlanceSettings.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Animation style")
+                .font(GlanceTheme.Font.title)
+                .foregroundStyle(GlanceTheme.textPrimary)
+                .padding(.leading, 4)
+
+            Spacer(minLength: 2)
+
+            HStack(alignment: .top, spacing: SettingsMetrics.optionItemSpacing) {
+                ForEach(UnlockAnimationStyle.allCases) { style in
+                    let isSelected = settings.effectiveUnlockAnimationStyle == style
+                    SettingsOptionTile(
+                        title: style.title,
+                        isSelected: isSelected,
+                        action: { selectAndPreview(style) },
+                        previewHeight: SettingsMetrics.unlockAnimationOptionPreviewSize.height
+                    ) {
+                        if style == .none {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 16, weight: .regular))
+                                .foregroundStyle(SettingsOptionTile<EmptyView>.previewTint(isSelected: isSelected))
+                        } else {
+                            UnlockAnimationStylePreview(style: style)
+                        }
+                    }
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 4)
+            .onboardingOptionTileColors()
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 10) {
+                PillButton(title: "Back", style: .secondary) {
+                    controller.back()
+                }
+                PillButton(title: "Continue", isDefault: true) {
+                    controller.advance()
+                }
+            }
+        }
+        .onboardingContentPadding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(GlanceTheme.panel)
+    }
+
+    /// None is Settings' "Show animation" toggle switched off. It keeps the last
+    /// Minimal/Original pick so switching back on restores it.
+    private func selectAndPreview(_ style: UnlockAnimationStyle) {
+        guard style != .none else {
+            settings.showUnlockAnimation = false
+            return
+        }
+        settings.showUnlockAnimation = true
+        settings.unlockAnimationStyle = style
+        NotchOverlayController.shared.previewUnlockAnimationDuringOnboarding(style)
+    }
+}
+
+// MARK: - 13. Triggers
+
+struct TriggersStepView: View {
+    let controller: OnboardingController
+    @Bindable private var settings = GlanceSettings.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Triggers")
+                .font(GlanceTheme.Font.title)
+                .foregroundStyle(GlanceTheme.textPrimary)
+                .padding(.leading, 4)
+
+            Text("Select multiple options to trigger Glance.")
+                .font(GlanceTheme.Font.passwordCaption)
+                .foregroundStyle(GlanceTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 4)
+
+            Spacer(minLength: 2)
+
+            HStack(alignment: .top, spacing: SettingsMetrics.optionItemSpacing) {
+                UnlockTriggerTiles(selection: $settings.unlockTriggers)
+            }
+            .padding(.horizontal, 4)
+            .onboardingOptionTileColors()
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 10) {
+                PillButton(title: "Back", style: .secondary) {
+                    controller.back()
+                }
+                PillButton(title: "Continue", isDefault: true) {
+                    controller.advance()
+                }
+            }
+        }
+        .onboardingContentPadding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(GlanceTheme.panel)
+        .onChange(of: settings.unlockTriggers) { oldValue, newValue in
+            // Same request Settings makes on first picking "On space". Onboarding already
+            // required Accessibility, which covers it, so this is normally a no-op.
+            if newValue.contains(.onSpace), !oldValue.contains(.onSpace),
+               SpaceKeyMonitor.inputMonitoringAccess != .granted {
+                SpaceKeyMonitor.requestInputMonitoringAccess()
+            }
+        }
+    }
+}
+
+extension View {
+    /// The notch panel is always black, but the Settings option tiles' colors adapt to
+    /// the system appearance — pin them to their dark variants.
+    func onboardingOptionTileColors() -> some View {
+        environment(\.colorScheme, .dark)
+    }
+}
+
+// MARK: - 14. Complete
 
 struct CompleteStepView: View {
     var body: some View {
