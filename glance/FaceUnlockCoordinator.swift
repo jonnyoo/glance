@@ -63,6 +63,8 @@ final class FaceUnlockCoordinator {
 
     /// Reads the space key on the lock screen for the "On space" trigger; only runs while locked + opted in.
     private let spaceKeyMonitor = SpaceKeyMonitor()
+    /// The fallback treats any keyDown as space, so turn off space monitor when unlocked.
+    private var suppressSpaceMonitorUntilUnlocked = false
 
     init(pocController: POCController) {
         self.pocController = pocController
@@ -94,6 +96,7 @@ final class FaceUnlockCoordinator {
         guard LockMonitor.isScreenActuallyLocked() else {
             hasArmedForCurrentLock = false
             hasAutoRetriedForCurrentLock = false
+            suppressSpaceMonitorUntilUnlocked = false
             disarmOverlay()
             return
         }
@@ -172,6 +175,7 @@ final class FaceUnlockCoordinator {
             && GlanceSettings.shared.unlockTriggers.contains(.onSpace)
             && LockMonitor.isScreenActuallyLocked()
             && SpaceKeyMonitor.hasInputMonitoringAccess()
+            && !suppressSpaceMonitorUntilUnlocked
         if shouldListen {
             spaceKeyMonitor.start()
         } else {
@@ -189,8 +193,15 @@ final class FaceUnlockCoordinator {
               SecureCredentialManager.hasStoredPassword()
         else { return }
 
-        // Already looking — swallows auto-repeat/double-presses and lets "On wake"/"On lock" override "On space" with no special-casing.
-        guard NotchOverlayController.shared.phase != .scanning else { return }
+        // Already looking or resolving — swallows auto-repeat/double-presses, lets "On wake"/"On lock"
+        // override "On space" with no special-casing, and ignores the fallback firing on password
+        // keystrokes once success/collapse has started.
+        switch NotchOverlayController.shared.phase {
+        case .scanning, .success, .collapsing, .onboarding:
+            return
+        case .closed, .failure:
+            break
+        }
 
         guard showsUI else {
             // Headless: no overlay, just scan.
@@ -223,6 +234,14 @@ final class FaceUnlockCoordinator {
 
     /// Called on arm, and again whenever the overlay hover-activates.
     private func startScanCycle() {
+        if showsUI {
+            switch NotchOverlayController.shared.phase {
+            case .success, .collapsing:
+                return
+            default:
+                break
+            }
+        }
         scanTask?.cancel()
         scanGeneration &+= 1
         let generation = scanGeneration
@@ -412,6 +431,9 @@ final class FaceUnlockCoordinator {
                     ? (confirmingCue.map { "live via \($0.title)" } ?? "liveness clear")
                     : "liveness off"
                 lastOutcome = "Matched \(readyMatch.identity.name) at \(String(format: "%.3f", readyMatch.centroidSimilarity)), \(livenessNote)."
+                // Stop before typing
+                suppressSpaceMonitorUntilUnlocked = true
+                spaceKeyMonitor.stop()
                 await pocController.injectStoredPassword(requireAuthoritativeLock: true)
                 return .matched
             }
