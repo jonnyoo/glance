@@ -31,6 +31,7 @@ struct SessionLockButton: View {
             .padding(.horizontal, 12)
             .frame(height: SettingsMetrics.headerButtonHeight)
             .background(Capsule().fill(SettingsMetrics.rowColor))
+            .background(.ultraThinMaterial, in: Capsule())
             .overlay(
                 Capsule()
                     .strokeBorder(SettingsMetrics.rowBorder, lineWidth: SettingsMetrics.rowBorderWidth)

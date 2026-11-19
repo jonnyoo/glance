@@ -156,7 +156,8 @@ struct SettingsWindowView: View {
             case .general:
                 GeneralSettingsPage(
                     coordinator: environment.faceUnlockCoordinator,
-                    pocController: environment.pocController
+                    pocController: environment.pocController,
+                    permissionMonitor: environment.permissionMonitor
                 )
             case .yourFace:
                 YourFaceSettingsPage(environment: environment)

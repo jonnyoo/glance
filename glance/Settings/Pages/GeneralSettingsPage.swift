@@ -9,6 +9,7 @@ import SwiftUI
 struct GeneralSettingsPage: View {
     @Bindable var coordinator: FaceUnlockCoordinator
     @Bindable var pocController: POCController
+    var permissionMonitor: PermissionMonitor
     @Bindable private var settings = GlanceSettings.shared
 
     @State private var launchAtLoginEnabled = LaunchAtLogin.isEnabled
@@ -37,24 +38,64 @@ struct GeneralSettingsPage: View {
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            lockedState
-                .opacity(isSessionUnlocked ? 0 : 1)
-                .allowsHitTesting(!isSessionUnlocked)
-                .accessibilityHidden(isSessionUnlocked)
+        VStack(alignment: .leading, spacing: SettingsMetrics.rowSpacing) {
+            // Absent entirely (not just empty) when nothing is missing. Outside the lock ZStack so it also shows while locked.
+            if !permissionMonitor.missing.isEmpty {
+                missingPermissionsBanner
+            }
 
-            unlockedState
-                .opacity(isSessionUnlocked ? 1 : 0)
-                .allowsHitTesting(isSessionUnlocked)
-                .accessibilityHidden(!isSessionUnlocked)
+            ZStack(alignment: .top) {
+                lockedState
+                    .opacity(isSessionUnlocked ? 0 : 1)
+                    .allowsHitTesting(!isSessionUnlocked)
+                    .accessibilityHidden(isSessionUnlocked)
+
+                unlockedState
+                    .opacity(isSessionUnlocked ? 1 : 0)
+                    .allowsHitTesting(isSessionUnlocked)
+                    .accessibilityHidden(!isSessionUnlocked)
+            }
         }
         .animation(SettingsMetrics.stateTransitionAnimation, value: isSessionUnlocked)
-        .onAppear { pocController.refreshCredentialStatus() }
+        .animation(SettingsMetrics.stateTransitionAnimation, value: permissionMonitor.missing)
+        .onAppear {
+            pocController.refreshCredentialStatus()
+            permissionMonitor.refresh()
+        }
         // The password prompt runs in the notch, outside this view's hierarchy,
         // so refresh the session state when that flow finishes.
         .onChange(of: NotchOverlayController.shared.phase) { _, newPhase in
             guard newPhase == .closed else { return }
             pocController.refreshCredentialStatus()
+        }
+    }
+
+    // MARK: - Missing permissions
+
+    private var missingPermissionsBanner: some View {
+        SettingsGroup {
+            ForEach(Array(permissionMonitor.missing.enumerated()), id: \.element) { index, permission in
+                if index > 0 { SettingsGroupDivider() }
+                HStack(alignment: .center, spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(GlanceTheme.statusDenied)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(permission.title)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(SettingsMetrics.textPrimary)
+                        Text(permission.detail)
+                            .font(.system(size: 12))
+                            .foregroundStyle(SettingsMetrics.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    SettingsActionButton(title: "Open Settings") {
+                        permissionMonitor.grant(permission)
+                    }
+                }
+                .padding(.horizontal, SettingsMetrics.rowHorizontalInset)
+                .padding(.vertical, 10)
+            }
         }
     }
 

@@ -279,7 +279,7 @@ struct SettingsActionRowContent: View {
 }
 
 /// The accent pill button both action-row flavors above render.
-private struct SettingsActionButton: View {
+struct SettingsActionButton: View {
     let title: String
     var isDestructive: Bool = false
     var isEnabled: Bool = true

@@ -55,6 +55,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     /// Held so `menuNeedsUpdate` can refresh this row in place rather than rebuilding the whole menu.
     private var sessionMenuItem: NSMenuItem?
+    /// Hidden unless a permission is missing — see `updateStatusItemForPermissions`.
+    private var permissionMenuItem: NSMenuItem?
     /// Bridges SwiftUI's `openWindow(\.settings)` action in from `glanceApp.body`, since this plain `NSObject` has no
     /// `@Environment` of its own. Bound from the scene body (not `onAppear`) so it's ready before Settings has ever shown —
     /// `NSApp.windows` stops containing the window once fully closed, so only `openWindow(id:)` can reliably re-create it.
@@ -82,6 +84,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // SwiftUI can flip the app back to `.regular` while installing scenes even with `.suppressed`; re-assert accessory.
         NSApp.setActivationPolicy(.accessory)
+
+        environment.permissionMonitor.onMissingChanged = { [weak self] in
+            self?.updateStatusItemForPermissions()
+        }
+        environment.permissionMonitor.start()
 
         // `object: nil` deliberately — the Settings window may not exist yet (SwiftUI creates scene content lazily), and this
         // still matches it by identity in the handler below once it does close.
@@ -113,26 +120,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSStatusBar.system.removeStatusItem(statusItem)
             self.statusItem = nil
             sessionMenuItem = nil
+            permissionMenuItem = nil
         }
     }
 
     private func installStatusItemIfNeeded() {
         guard statusItem == nil else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        // Custom mark, not an SF Symbol; `isTemplate` is cheap insurance against a plain black-square render.
-        let icon = NSImage(named: "MenuBarIcon")
-        icon?.isTemplate = true
-        // A single-scale vector asset reports its design size with no scaling metadata, so left unset this renders ~10x too
-        // large; sized to match the standard menu bar glyph height, width following the asset's own aspect ratio.
-        if let iconSize = icon?.size, iconSize.height > 0 {
-            let menuBarHeight: CGFloat = 16
-            icon?.size = NSSize(width: menuBarHeight * iconSize.width / iconSize.height, height: menuBarHeight)
-        }
-        item.button?.image = icon
-
         let menu = NSMenu()
         // Refreshes `sessionMenuItem` right before the menu displays — see `menuNeedsUpdate` below.
         menu.delegate = self
+
+        // Only visible while a permission is missing; sits above the session row so the problem is the first thing seen.
+        let permissionItem = NSMenuItem(title: "", action: #selector(openSettingsWindow), keyEquivalent: "")
+        permissionItem.target = self
+        permissionItem.isHidden = true
+        menu.addItem(permissionItem)
+        permissionMenuItem = permissionItem
 
         let sessionItem = NSMenuItem(title: "", action: #selector(toggleSession), keyEquivalent: "")
         sessionItem.target = self
@@ -152,6 +156,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = item
 
         updateSessionMenuItem()
+        updateStatusItemForPermissions()
+    }
+
+    /// Plain mark normally; with a red dot, a tooltip and a menu row while Camera/Accessibility is missing.
+    private func updateStatusItemForPermissions() {
+        guard let statusItem else { return }
+        let missing = environment.permissionMonitor.missing
+        let hasProblem = !missing.isEmpty
+        statusItem.button?.image = Self.menuBarIcon(withErrorBadge: hasProblem)
+        statusItem.button?.toolTip = hasProblem ? Self.permissionSummary(missing) : nil
+
+        permissionMenuItem?.isHidden = !hasProblem
+        if hasProblem {
+            permissionMenuItem?.title = Self.permissionSummary(missing) + " — Fix in Settings"
+            permissionMenuItem?.image = NSImage(
+                systemSymbolName: "exclamationmark.triangle.fill",
+                accessibilityDescription: "Permission missing"
+            )
+        }
+    }
+
+    private static func permissionSummary(_ missing: [GlancePermission]) -> String {
+        let names = missing.map { $0 == .camera ? "Camera" : "Accessibility" }
+        return "glance needs " + names.joined(separator: " and ") + " access"
+    }
+
+    /// Custom mark, not an SF Symbol. A single-scale vector asset reports its design size with no scaling metadata, so left
+    /// unset it renders ~10x too large; sized to the standard menu bar glyph height, width following the asset's aspect ratio.
+    private static func menuBarIcon(withErrorBadge showsBadge: Bool) -> NSImage? {
+        guard let base = NSImage(named: "MenuBarIcon") else { return nil }
+        var size = base.size
+        if size.height > 0 {
+            let menuBarHeight: CGFloat = 16
+            size = NSSize(width: menuBarHeight * size.width / size.height, height: menuBarHeight)
+        }
+        guard showsBadge else {
+            let icon = base.copy() as? NSImage ?? base
+            icon.size = size
+            icon.isTemplate = true // lets the menu bar tint it for light/dark/wallpaper
+            return icon
+        }
+        // A badge needs colour, which a template image can't carry, so draw the mark ourselves. The handler re-runs on each
+        // draw, so `labelColor` still follows the current menu bar appearance.
+        let canvas = NSSize(width: size.width + 3, height: size.height)
+        let icon = NSImage(size: canvas, flipped: false) { rect in
+            let glyphRect = NSRect(x: 0, y: 0, width: size.width, height: size.height)
+            base.draw(in: glyphRect)
+            NSColor.labelColor.set()
+            glyphRect.fill(using: .sourceAtop)
+
+            let dot: CGFloat = 7
+            let dotRect = NSRect(x: rect.maxX - dot, y: rect.maxY - dot, width: dot, height: dot)
+            NSColor.systemRed.setFill()
+            NSBezierPath(ovalIn: dotRect).fill()
+            return true
+        }
+        icon.isTemplate = false
+        return icon
     }
 
     /// First-run gate: onboarding lives entirely in the notch, so this stays accessory. Called once at launch if onboarding
@@ -204,6 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Fires right before the menu opens — simpler than keeping an `NSMenuItem` reactively bound to `isSessionUnlocked`.
     func menuNeedsUpdate(_ menu: NSMenu) {
+        environment.permissionMonitor.refresh()
         updateSessionMenuItem()
     }
 
