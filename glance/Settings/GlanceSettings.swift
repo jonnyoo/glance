@@ -124,6 +124,7 @@ final class GlanceSettings {
         static let externalDisplayCameraID = "GlanceSettings.externalDisplayCameraID"
         static let hasCompletedOnboarding = "GlanceSettings.hasCompletedOnboarding"
         static let onboardingResumeStep = "GlanceSettings.onboardingResumeStep"
+        static let onboardingSavedFaceID = "GlanceSettings.onboardingSavedFaceID"
         static let hasAcknowledgedSecurityNotice = "GlanceSettings.hasAcknowledgedSecurityNotice"
     }
 
@@ -272,6 +273,12 @@ final class GlanceSettings {
     var onboardingResumeStep: OnboardingStep? {
         didSet { defaults.set(onboardingResumeStep?.rawValue, forKey: Key.onboardingResumeStep) }
     }
+    /// The face an unfinished first-run onboarding already saved (it's committed at the
+    /// password step, before liveness). A relaunched flow that re-enrolls overwrites this
+    /// identity instead of adding a second one. Cleared when onboarding completes.
+    var onboardingSavedFaceID: UUID? {
+        didSet { defaults.set(onboardingSavedFaceID?.uuidString, forKey: Key.onboardingSavedFaceID) }
+    }
     /// Gates the one-time post-update notice for users who completed onboarding before the
     /// security-disclaimer step existed. Set alongside `hasCompletedOnboarding` for anyone
     /// finishing normal onboarding (which now includes that step), and separately by
@@ -347,6 +354,8 @@ final class GlanceSettings {
         hasCompletedOnboarding = defaults.object(forKey: Key.hasCompletedOnboarding) as? Bool ?? false
         onboardingResumeStep = defaults.string(forKey: Key.onboardingResumeStep)
             .flatMap(OnboardingStep.init(rawValue:))
+        onboardingSavedFaceID = defaults.string(forKey: Key.onboardingSavedFaceID)
+            .flatMap(UUID.init(uuidString:))
         hasAcknowledgedSecurityNotice = defaults.object(forKey: Key.hasAcknowledgedSecurityNotice) as? Bool ?? false
 
         // Push into the nonisolated mirror immediately, or FaceRecognitionPipeline

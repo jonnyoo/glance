@@ -43,6 +43,8 @@ enum OnboardingMetrics {
     static let pillNameHeight: CGFloat = 230
     static let notchPasswordHeight: CGFloat = 260
     static let pillPasswordHeight: CGFloat = 260
+    static let notchLivenessHeight: CGFloat = 290
+    static let pillLivenessHeight: CGFloat = 290
     static let notchCompleteHeight: CGFloat = 95
     static let pillCompleteHeight: CGFloat = 95
 
@@ -64,6 +66,8 @@ enum OnboardingMetrics {
         case (.name, .pill): return pillNameHeight
         case (.password, .notch): return notchPasswordHeight
         case (.password, .pill): return pillPasswordHeight
+        case (.liveness, .notch): return notchLivenessHeight
+        case (.liveness, .pill): return pillLivenessHeight
         case (.complete, .notch): return notchCompleteHeight
         case (.complete, .pill): return pillCompleteHeight
         }
@@ -90,12 +94,14 @@ enum OnboardingMetrics {
         case .notch:
             return [
                 notchIntroHeight, notchPermissionsHeight, notchSecurityNoticeHeight, notchPreSetupHeight,
-                notchSelectCameraHeight, notchEnrollHeight, notchNameHeight, notchPasswordHeight, notchCompleteHeight,
+                notchSelectCameraHeight, notchEnrollHeight, notchNameHeight, notchPasswordHeight, notchLivenessHeight,
+                notchCompleteHeight,
             ].max() ?? notchEnrollHeight
         case .pill:
             return [
                 pillIntroHeight, pillPermissionsHeight, pillSecurityNoticeHeight, pillPreSetupHeight,
-                pillSelectCameraHeight, pillEnrollHeight, pillNameHeight, pillPasswordHeight, pillCompleteHeight,
+                pillSelectCameraHeight, pillEnrollHeight, pillNameHeight, pillPasswordHeight, pillLivenessHeight,
+                pillCompleteHeight,
             ].max() ?? pillEnrollHeight
         }
     }

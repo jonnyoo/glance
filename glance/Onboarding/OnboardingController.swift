@@ -26,6 +26,7 @@ enum OnboardingStep: String, CaseIterable {
     case enroll
     case name
     case password
+    case liveness
     case complete
 
     var previous: OnboardingStep? {
@@ -38,7 +39,7 @@ enum OnboardingStep: String, CaseIterable {
     /// only, and complete/intro have just one side.
     var showsBackButton: Bool {
         switch self {
-        case .securityNotice, .permissions, .preSetup, .selectCamera, .name, .password: return true
+        case .securityNotice, .permissions, .preSetup, .selectCamera, .name, .password, .liveness: return true
         case .intro, .enroll, .complete: return false
         }
     }
@@ -46,11 +47,12 @@ enum OnboardingStep: String, CaseIterable {
     /// Where a first-run flow should resume if the app quit on this step. `.enroll`,
     /// `.name`, and `.password` all depend on in-memory state a fresh launch doesn't
     /// have, so they collapse back to `.preSetup` rather than resuming into a step
-    /// whose prerequisites no longer exist.
+    /// whose prerequisites no longer exist. `.liveness` only edits `GlanceSettings`, so
+    /// it resumes in place.
     var resumeTarget: OnboardingStep {
         switch self {
         case .enroll, .name, .password: return .preSetup
-        case .intro, .securityNotice, .permissions, .preSetup, .selectCamera, .complete: return self
+        case .intro, .securityNotice, .permissions, .preSetup, .selectCamera, .liveness, .complete: return self
         }
     }
 }
@@ -162,6 +164,7 @@ final class OnboardingController {
                 // completing it here means the standalone post-update notice never needs to.
                 GlanceSettings.shared.hasAcknowledgedSecurityNotice = true
                 GlanceSettings.shared.onboardingResumeStep = nil
+                GlanceSettings.shared.onboardingSavedFaceID = nil
             } else {
                 GlanceSettings.shared.onboardingResumeStep = step.resumeTarget
             }
@@ -218,6 +221,23 @@ final class OnboardingController {
 
     private let enrollmentTarget: EnrollmentTarget
 
+    /// The identity this flow has already saved, if any. First-run setup commits the face
+    /// at the password step, but the liveness step after it can still go Back — so a
+    /// second Confirm (or a rename on the name step) must update that identity in place
+    /// rather than save a duplicate, or trip over its own name in `nameIsTaken`.
+    ///
+    /// Persisted for the first-run flow, so a user who quits after going Back and restarts
+    /// enrollment from `.preSetup` still overwrites that face (see `startFlow`).
+    private var committedIdentityID: UUID? {
+        didSet {
+            guard isFirstRunFlow else { return }
+            GlanceSettings.shared.onboardingSavedFaceID = committedIdentityID
+        }
+    }
+
+    /// What a commit should overwrite, and what name checks should ignore.
+    private var replacementIdentityID: UUID? { committedIdentityID ?? enrollmentTarget.identityID }
+
     enum NavDirection { case forward, backward }
     /// Which way the step just changed — read by OnboardingNotchView to
     /// pick the scroll direction for the blur transition.
@@ -234,6 +254,8 @@ final class OnboardingController {
         let controller = OnboardingController()
         controller.pendingName = defaultName
         controller.onFirstRunComplete = onFirstRunComplete
+        // A previous launch may have saved a face before quitting — re-enrolling replaces it.
+        controller.committedIdentityID = GlanceSettings.shared.onboardingSavedFaceID
         if let step, step != .intro {
             controller.step = step
             if step == .permissions {
@@ -556,6 +578,7 @@ final class OnboardingController {
                 case .enroll: break // advances automatically on completion
                 case .name: break // handled by confirmName()
                 case .password: break // handled by finish(password:)
+                case .liveness: step = .complete
                 case .complete: break
                 }
             }
@@ -569,6 +592,8 @@ final class OnboardingController {
             Task { @MainActor [weak self] in self?.beginEnrollment() }
         case .complete where isPostUpdateNotice:
             GlanceSettings.shared.hasAcknowledgedSecurityNotice = true
+            scheduleCompletionDismiss()
+        case .complete where leavingStep == .liveness:
             scheduleCompletionDismiss()
         default: break
         }
@@ -602,6 +627,12 @@ final class OnboardingController {
             camera.stop()
             sweepWindow.dismiss()
             withAnimation(OnboardingMetrics.stepAnimation) { step = .selectCamera }
+        case .liveness:
+            // Password and face are already saved; confirming again updates them in
+            // place (see `committedIdentityID`).
+            isSavingPassword = false
+            passwordError = nil
+            withAnimation(OnboardingMetrics.stepAnimation) { step = .password }
         case .password:
             // Deliberately *without* resetting: samples and typed name survive so a typo
             // fix doesn't mean re-doing nine poses.
@@ -1007,7 +1038,7 @@ final class OnboardingController {
         }
         // Skipped silently in the full setup flow, where the store is still locked and
         // `identities` is unreadable, not empty. `finish(password:)` re-checks once open.
-        guard !store.nameIsTaken(trimmed, excluding: enrollmentTarget.identityID) else {
+        guard !store.nameIsTaken(trimmed, excluding: replacementIdentityID) else {
             nameError = "A face named \"\(trimmed)\" is already enrolled."
             return
         }
@@ -1041,12 +1072,13 @@ final class OnboardingController {
         let samples = collectedSamples.map {
             FaceSample(embedding: $0.embedding, pose: $0.pose.name, capturedAt: $0.capturedAt, quality: $0.quality)
         }
-        try store.commitEnrollment(
-            replacing: enrollmentTarget.identityID,
+        let committed = try store.commitEnrollment(
+            replacing: replacementIdentityID,
             name: name,
             samples: samples,
             embedder: pipeline.embedder
         )
+        if let committed { committedIdentityID = committed.id }
     }
 
     /// Only a pre-fill for the first-run flow's naming step — never the
@@ -1069,7 +1101,11 @@ final class OnboardingController {
             return false
         }
         isSavingPassword = true
-        defer { isSavingPassword = false }
+        // On success the flag stays set until the password step is shown again (see
+        // `back()`): clearing it here would flip the outgoing button from "Saving…" back
+        // to an enabled "Confirm" while it is still sliding out.
+        var didSucceed = false
+        defer { if !didSucceed { isSavingPassword = false } }
 
         do {
             try await Task.detached(priority: .userInitiated) {
@@ -1082,7 +1118,7 @@ final class OnboardingController {
             if !collectedSamples.isEmpty {
                 let name = pendingName.trimmingCharacters(in: .whitespacesAndNewlines)
                 // The naming step couldn't run this check while the store was locked.
-                guard !store.nameIsTaken(name, excluding: enrollmentTarget.identityID) else {
+                guard !store.nameIsTaken(name, excluding: replacementIdentityID) else {
                     nameError = "A face named \"\(name)\" is already enrolled."
                     navDirection = .backward
                     withAnimation(OnboardingMetrics.stepAnimation) { step = .name }
@@ -1099,9 +1135,16 @@ final class OnboardingController {
                 try SecureCredentialManager.savePassword(bytes)
             }.value
             passwordError = nil
+            didSucceed = true
             navDirection = .forward
-            withAnimation(OnboardingMetrics.stepAnimation) { step = .complete }
-            scheduleCompletionDismiss()
+            // First-run setup still has the liveness choice to make; "Change password"
+            // from Settings is done here.
+            if isFirstRunFlow {
+                withAnimation(OnboardingMetrics.stepAnimation) { step = .liveness }
+            } else {
+                withAnimation(OnboardingMetrics.stepAnimation) { step = .complete }
+                scheduleCompletionDismiss()
+            }
             return true
         } catch {
             passwordError = error.localizedDescription

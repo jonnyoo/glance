@@ -473,7 +473,124 @@ struct PasswordStepView: View {
     }
 }
 
-// MARK: - 11. Complete
+// MARK: - 11. Liveness
+
+/// Picks the liveness strength right after setup is saved. Writes straight through to
+/// `GlanceSettings`, so whatever is selected when the user continues (or quits) is the
+/// setting.
+struct LivenessStepView: View {
+    let controller: OnboardingController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Liveness detection")
+                .font(GlanceTheme.Font.title)
+                .foregroundStyle(GlanceTheme.textPrimary)
+                .padding(.leading, 4)
+
+            Text("Checks that you're a live person, not a photo. May increase unlock time. Light includes basic protection. Heavy requires you to blink or slightly move your head.")
+                .font(GlanceTheme.Font.passwordCaption)
+                .foregroundStyle(GlanceTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 4)
+
+            Spacer(minLength: 2)
+
+            OnboardingLivenessPicker()
+                .padding(.horizontal, 4)
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 10) {
+                PillButton(title: "Back", style: .secondary) {
+                    controller.back()
+                }
+                PillButton(title: "Continue", isDefault: true) {
+                    controller.advance()
+                }
+            }
+        }
+        .onboardingContentPadding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(GlanceTheme.panel)
+    }
+}
+
+/// Settings' `LivenessModePicker` tiles plus an "Off" tile. Off is the same switch as
+/// Settings' "Liveness detection" toggle; Light/Heavy also turn that switch back on.
+private struct OnboardingLivenessPicker: View {
+    @Bindable private var settings = GlanceSettings.shared
+
+    private enum Option: CaseIterable, Identifiable {
+        case off, light, heavy
+
+        var id: Self { self }
+
+        var title: String {
+            switch self {
+            case .off: return "Off"
+            case .light: return LivenessMode.light.title
+            case .heavy: return LivenessMode.heavy.title
+            }
+        }
+
+        /// Light/Heavy match `LivenessModePicker`'s icons.
+        var iconName: String {
+            switch self {
+            case .off: return "xmark.circle.fill"
+            case .light: return "sun.min.fill"
+            case .heavy: return "sun.max.fill"
+            }
+        }
+    }
+
+    private var selection: Option {
+        guard settings.livenessChecksEnabled else { return .off }
+        switch settings.livenessMode {
+        case .light: return .light
+        case .heavy: return .heavy
+        }
+    }
+
+    private func select(_ option: Option) {
+        switch option {
+        case .off:
+            // Leaves `livenessMode` alone, so turning it back on in Settings
+            // restores the last strength — same as the Settings toggle.
+            settings.livenessChecksEnabled = false
+        case .light:
+            settings.livenessChecksEnabled = true
+            settings.livenessMode = .light
+        case .heavy:
+            settings.livenessChecksEnabled = true
+            settings.livenessMode = .heavy
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: SettingsMetrics.optionItemSpacing) {
+            ForEach(Option.allCases) { option in
+                let isSelected = selection == option
+                SettingsOptionTile(
+                    title: option.title,
+                    isSelected: isSelected,
+                    action: { select(option) },
+                    previewHeight: SettingsMetrics.triggerOptionPreviewSize.height
+                ) {
+                    Image(systemName: option.iconName)
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundStyle(SettingsOptionTile<EmptyView>.previewTint(isSelected: isSelected))
+                }
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        // The notch panel is always black, but the tiles' colors adapt to the
+        // system appearance — pin them to their dark variants.
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+// MARK: - 12. Complete
 
 struct CompleteStepView: View {
     var body: some View {
