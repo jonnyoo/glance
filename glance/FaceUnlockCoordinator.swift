@@ -289,7 +289,6 @@ final class FaceUnlockCoordinator {
         switch outcome {
         case .matched:
             // The unlock already happened inside observeScanWindow — this only decides whether anything is shown about it.
-            UnlockSound.playIfEnabled()
             if showsUI {
                 NotchOverlayController.shared.finish(success: true)
             }
@@ -454,7 +453,10 @@ final class FaceUnlockCoordinator {
                 // Stop before typing
                 suppressSpaceMonitorUntilUnlocked = true
                 spaceKeyMonitor.stop()
-                await pocController.injectStoredPassword(requireAuthoritativeLock: true)
+                UnlockSound.armIfEnabled()
+                if !(await pocController.injectStoredPassword(requireAuthoritativeLock: true)) {
+                    UnlockSound.disarm()
+                }
                 return .matched
             }
 

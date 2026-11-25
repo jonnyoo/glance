@@ -98,28 +98,29 @@ final class POCController {
     /// buffer before returning. When `requireAuthoritativeLock` is true (the
     /// auto-trigger path), refuses to inject unless the screen is actually
     /// locked — checked again before every keystroke, not just once up front.
-    func injectStoredPassword(requireAuthoritativeLock: Bool = false) async {
+    @discardableResult
+    func injectStoredPassword(requireAuthoritativeLock: Bool = false) async -> Bool {
         guard KeystrokeInjector.isAccessibilityTrusted() else {
             statusMessage = "Accessibility not granted — open System Settings and enable glance."
-            return
+            return false
         }
         guard SecureCredentialManager.isSessionUnlocked else {
             statusMessage = "Session locked — authenticate with Touch ID first."
-            return
+            return false
         }
         guard !isInjecting else {
             statusMessage = "Skipped: an injection is already in progress."
-            return
+            return false
         }
         if let lastInjectionAt, ContinuousClock.now - lastInjectionAt < Self.reinjectionCooldown {
             statusMessage = "Skipped: password was just typed."
-            return
+            return false
         }
         // Cheap early-out only; the real gate is the live guard checked per keystroke below.
         if requireAuthoritativeLock {
             guard LockMonitor.isScreenActuallyLocked() else {
                 statusMessage = "Skipped: CGSession reports screen is not actually locked."
-                return
+                return false
             }
         }
 
@@ -141,10 +142,13 @@ final class POCController {
                 }
             }.value
             statusMessage = "Injected stored password + Return at \(Date().formatted(date: .omitted, time: .standard))"
+            return true
         } catch KeystrokeError.lockScreenDismissed {
             statusMessage = "Skipped: lock screen dismissed mid-injection."
+            return false
         } catch {
             statusMessage = "Injection failed: \(error.localizedDescription)"
+            return false
         }
     }
 }

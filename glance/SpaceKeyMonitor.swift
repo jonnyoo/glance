@@ -70,7 +70,7 @@ final class SpaceKeyMonitor {
         case kIOHIDAccessTypeDenied: state = .denied
         default: state = .notDetermined
         }
-        log.info("checkAccess -> \(String(describing: state), privacy: .public) (raw \(raw.rawValue)), xcodeLaunched=\(isLaunchedByXcode, privacy: .public)")
+        log.info("checkAccess -> \(String(describing: state), privacy: .public) (raw \(raw.rawValue))")
         return state
     }
 
@@ -79,19 +79,9 @@ final class SpaceKeyMonitor {
         inputMonitoringAccess == .granted
     }
 
-    /// True when launched by Xcode's Run button, which makes TCC decisions attribute to Xcode, not glance — test permission
-    /// behavior from an independently launched copy instead (`open /path/to/glance.app`, or a build in /Applications).
-    static var isLaunchedByXcode: Bool {
-        ProcessInfo.processInfo.environment["__XCODE_BUILT_PRODUCTS_DIR_PATHS"] != nil
-    }
-
-    /// Near-always a no-op: already satisfied through Accessibility. Skipped under Xcode, where it would attribute to Xcode instead.
+    /// Near-always a no-op: already satisfied through Accessibility.
     @discardableResult
     static func requestInputMonitoringAccess() -> Bool {
-        guard !isLaunchedByXcode else {
-            log.error("requestAccess SKIPPED — launched by Xcode, request would be attributed to Xcode")
-            return hasInputMonitoringAccess()
-        }
         let granted = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
         log.info("requestAccess -> \(granted, privacy: .public)")
         return granted

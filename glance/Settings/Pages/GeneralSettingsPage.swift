@@ -31,12 +31,6 @@ struct GeneralSettingsPage: View {
         settings.unlockTriggers.contains(.onSpace) && inputMonitoring != .granted
     }
 
-    /// Dev-only: under Xcode the reading above is Xcode's permission, not
-    /// glance's, so it's meaningless. See `SpaceKeyMonitor.isLaunchedByXcode`.
-    private var hasInheritedXcodePermission: Bool {
-        settings.unlockTriggers.contains(.onSpace) && SpaceKeyMonitor.isLaunchedByXcode
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.rowSpacing) {
             // Absent entirely (not just empty) when nothing is missing. Outside the lock ZStack so it also shows while locked.
@@ -166,9 +160,7 @@ struct GeneralSettingsPage: View {
             if let launchAtLoginError {
                 SettingsCaption(text: launchAtLoginError)
             }
-            if hasInheritedXcodePermission {
-                SettingsCaption(text: "Running from Xcode — permission checks resolve against Xcode’s grants, not glance’s, so this reading is meaningless. Launch glance.app on its own to see the real state.")
-            } else if needsInputMonitoring {
+            if needsInputMonitoring {
                 inputMonitoringNotice()
             }
 
