@@ -44,6 +44,11 @@ struct NotchOverlayView: View {
     /// The pending delayed unlock, if any.
     @State private var lockUnlockTask: Task<Void, Never>?
 
+    /// Places notice: whether the location arrow has crossed itself out yet. Reset on every showing so the slash
+    /// animates in each time.
+    @State private var isPlacesNoticeCrossedOut = false
+    @State private var placesNoticeTask: Task<Void, Never>?
+
     /// Only ever mutated inside an explicit `withAnimation`, so it never jumps.
     @State private var isScanPulseDimmed = false
     /// The running ping-pong loop while `.scanning`, if any.
@@ -57,7 +62,7 @@ struct NotchOverlayView: View {
     private var targetIsExpanded: Bool {
         switch controller.phase {
         case .closed, .collapsing: return false
-        case .scanning, .success, .failure, .onboarding: return true
+        case .scanning, .success, .failure, .onboarding, .placesNotice: return true
         }
     }
 
@@ -77,10 +82,15 @@ struct NotchOverlayView: View {
         return nil
     }
 
+    private var isPlacesNotice: Bool {
+        controller.content == .placesNotice
+    }
+
     /// Onboarding always uses the full panel, and `.none` keeps the full expansion too
-    /// (it only drops the video) — so this is specifically `.minimal` scan content.
+    /// (it only drops the video) — so this is specifically `.minimal` scan content. The Places
+    /// notice always uses the minimal silhouette, whatever style is chosen.
     private var isMinimalScan: Bool {
-        onboardingController == nil && controller.activeUnlockStyle == .minimal
+        onboardingController == nil && (isPlacesNotice || controller.activeUnlockStyle == .minimal)
     }
 
     private var scanOpenSize: CGSize {
@@ -221,7 +231,17 @@ struct NotchOverlayView: View {
     /// whole panel — hence passing it into `MinimalUnlockView` rather than wrapping `Group`.
     @ViewBuilder
     private var scanContent: some View {
-        if isMinimalScan {
+        if isPlacesNotice {
+            PlacesNoticeView(
+                isCrossedOut: isPlacesNoticeCrossedOut,
+                edgeInset: NotchGeometry.minimalContentEdgeInset
+                    + (style == .notch ? topRadius : 0),
+                iconSize: style == .notch
+                    ? NotchGeometry.minimalNotchLockIconSize : NotchGeometry.minimalLockIconSize,
+                slotWidth: style == .notch
+                    ? NotchGeometry.minimalNotchMediaWidth : NotchGeometry.minimalMediaWidth
+            )
+        } else if isMinimalScan {
             MinimalUnlockView(
                 media: controller.media,
                 isUnlocked: isMinimalLockOpen,
@@ -313,11 +333,14 @@ struct NotchOverlayView: View {
             scanPulseTask = nil
             lockUnlockTask?.cancel()
             lockUnlockTask = nil
+            placesNoticeTask?.cancel()
+            placesNoticeTask = nil
         }
         .onChange(of: controller.phase) { _, newPhase in
             scheduleChoreography()
             updateScanPulse()
             updateMinimalLock()
+            updatePlacesNotice()
             if newPhase == .success {
                 performHapticFeedback(.levelChange)
             }
@@ -403,6 +426,30 @@ struct NotchOverlayView: View {
         }
     }
 
+    // MARK: - Places notice
+
+    /// Each showing starts un-crossed, then crosses out once the panel has (mostly) opened — the pill also waits out
+    /// its slide-in first. Re-crossing is skipped while collapsing so the slash doesn't undo itself on the way out.
+    private func updatePlacesNotice() {
+        switch controller.phase {
+        case .placesNotice:
+            placesNoticeTask?.cancel()
+            isPlacesNoticeCrossedOut = false
+            let delay = (style == .pill ? NotchGeometry.pillEnterExpansionDelay : 0) + 0.45
+            placesNoticeTask = Task {
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled else { return }
+                self.isPlacesNoticeCrossedOut = true
+            }
+        case .collapsing:
+            return
+        case .closed, .scanning, .success, .failure, .onboarding:
+            placesNoticeTask?.cancel()
+            placesNoticeTask = nil
+            isPlacesNoticeCrossedOut = false
+        }
+    }
+
     // MARK: - Minimal lock glyph
 
     /// The animation lives on the glyph itself, so setting the state plainly here is
@@ -415,7 +462,7 @@ struct NotchOverlayView: View {
         case .collapsing:
             // Hold whatever it currently is — re-locking now would read as undoing the unlock.
             return
-        case .closed, .scanning, .failure, .onboarding:
+        case .closed, .scanning, .failure, .onboarding, .placesNotice:
             shouldOpen = false
         }
 

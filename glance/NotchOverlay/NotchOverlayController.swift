@@ -34,17 +34,23 @@ final class NotchOverlayController {
         /// Hosting the multi-step onboarding flow, driven by the hosted
         /// OnboardingController rather than this controller's own machinery.
         case onboarding
+        /// Expanded, showing the Places "paused here" notice (no scanning) — collapses after `placesNoticeDuration`.
+        case placesNotice
     }
 
     /// Kept as one enum (rather than two independent optionals) so exactly one is ever active.
     enum Content: Equatable {
         case scan(ScanMedia)
         case onboarding(OnboardingController)
+        /// Places has Glance paused here: Glance mark + crossed-out location, always in the minimal layout. Kept as
+        /// content (not just a phase) so it stays on screen while the panel collapses.
+        case placesNotice
 
         static func == (lhs: Content, rhs: Content) -> Bool {
             switch (lhs, rhs) {
             case (.scan(let a), .scan(let b)): return a == b
             case (.onboarding(let a), .onboarding(let b)): return a === b
+            case (.placesNotice, .placesNotice): return true
             default: return false
             }
         }
@@ -75,6 +81,11 @@ final class NotchOverlayController {
     /// What a hover-driven activation should do — set by `arm()` (persists
     /// across scan cycles) or by one-shot `present(onRetry:)` (single use).
     private var onActivate: (() -> Void)?
+
+    /// Armed for the Places notice rather than face unlock: hover replays the notice instead of scanning.
+    private(set) var isPlacesNoticeArmed = false
+    /// How long each showing of the Places notice stays open, expansion included.
+    private let placesNoticeDuration: Duration = .seconds(3)
 
     private let windowController = NotchWindowController()
     private var resolveTask: Task<Void, Never>?
@@ -111,6 +122,7 @@ final class NotchOverlayController {
     /// up until `disarm()`. `onActivate` restarts scanning on hover.
     func arm(onActivate: @escaping () -> Void) {
         isArmed = true
+        isPlacesNoticeArmed = false
         self.onActivate = onActivate
         geometry = windowController.currentGeometry
         phase = .closed
@@ -142,6 +154,7 @@ final class NotchOverlayController {
     /// `collapse()` checks `isArmed` once its hold expires and hides for real then.
     func disarm() {
         isArmed = false
+        isPlacesNoticeArmed = false
         onActivate = nil
         // Undocked before the guard: if a success collapse is already in flight, this
         // turns it into a full slide-off-screen exit rather than a shrink to a resting pill.
@@ -170,6 +183,35 @@ final class NotchOverlayController {
             try? await Task.sleep(for: self?.collapseAnimationDuration ?? .milliseconds(700))
             guard let self, !self.isArmed, self.phase == .closed else { return }
             self.windowController.hide()
+        }
+    }
+
+    // MARK: - Places notice (FaceUnlockCoordinator, while Places has Glance paused)
+
+    /// Arms the overlay like `arm(onActivate:)`, but for the Places "paused here" notice: shows it straight away, and
+    /// hovering the closed notch shows it again. Always the minimal layout, whatever animation style is chosen.
+    func armPlacesNotice() {
+        arm(onActivate: { [weak self] in self?.showPlacesNotice() })
+        isPlacesNoticeArmed = true
+        activeUnlockStyle = .minimal
+        // Next runloop, so the closed silhouette (and, for the pill, the docking) renders before the expansion.
+        DispatchQueue.main.async { [weak self] in self?.showPlacesNotice() }
+    }
+
+    private func showPlacesNotice() {
+        guard isArmed, isPlacesNoticeArmed, phase == .closed else { return }
+        resolveTask?.cancel()
+        geometry = windowController.currentGeometry
+        activeUnlockStyle = .minimal
+        content = .placesNotice
+        phase = .placesNotice
+        updateInteractivity()
+
+        resolveTask = Task { [weak self] in
+            guard let self else { return }
+            try? await Task.sleep(for: self.placesNoticeDuration)
+            guard !Task.isCancelled, self.phase == .placesNotice else { return }
+            await self.collapse()
         }
     }
 
@@ -331,6 +373,11 @@ final class NotchOverlayController {
     /// Hover-driven activation: wakes from a closed/armed state, or retries from a held
     /// failure frame. No-op during scanning/success/collapsing.
     func activate() {
+        // Replaying the Places notice isn't a retry, so "Retry on hover" doesn't apply to it.
+        if isPlacesNoticeArmed {
+            if phase == .closed { onActivate?() }
+            return
+        }
         // Gated here rather than in `updateInteractivity()` so the cosmetic hover bump
         // stays unaffected — only the retry itself is removed.
         guard GlanceSettings.shared.retryOnHover else { return }
@@ -350,7 +397,7 @@ final class NotchOverlayController {
                 updateInteractivity()
             }
             onActivate()
-        case .scanning, .success, .collapsing, .onboarding:
+        case .scanning, .success, .collapsing, .onboarding, .placesNotice:
             break
         }
     }

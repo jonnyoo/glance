@@ -19,12 +19,14 @@ final class AppEnvironment {
     let updater = UpdaterController()
     /// Re-checks Camera/Accessibility for the app's whole life; feeds the Settings banner and the menu bar error state.
     let permissionMonitor = PermissionMonitor()
+    /// Places gate. Shared by the coordinator (which reads it before arming), the Places page, and the menu bar.
+    let placesMonitor = PlacesMonitor()
 
     /// Revealed by tapping the app icon 5 times on the About page. Plain in-memory `var` so it resets on every relaunch.
     var isDebugSectionRevealed = false
 
     init() {
-        faceUnlockCoordinator = FaceUnlockCoordinator(pocController: pocController)
+        faceUnlockCoordinator = FaceUnlockCoordinator(pocController: pocController, placesMonitor: placesMonitor)
         sessionAutoLocker = SessionAutoLocker(pocController: pocController)
     }
 }

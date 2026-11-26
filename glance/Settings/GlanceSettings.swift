@@ -129,6 +129,10 @@ final class GlanceSettings {
         static let onboardingResumeStep = "GlanceSettings.onboardingResumeStep"
         static let onboardingSavedFaceID = "GlanceSettings.onboardingSavedFaceID"
         static let hasAcknowledgedSecurityNotice = "GlanceSettings.hasAcknowledgedSecurityNotice"
+        static let placesEnabled = "GlanceSettings.placesEnabled"
+        static let trustedNetworks = "GlanceSettings.trustedNetworks"
+        static let trustedLocations = "GlanceSettings.trustedLocations"
+        static let placesShowsLockScreenNotice = "GlanceSettings.placesShowsLockScreenNotice"
     }
 
     @ObservationIgnored private let defaults = UserDefaults.standard
@@ -303,6 +307,32 @@ final class GlanceSettings {
         didSet { defaults.set(hasAcknowledgedSecurityNotice, forKey: Key.hasAcknowledgedSecurityNotice) }
     }
 
+    /// Places: when on, Face Unlock only runs on a trusted network or at a trusted location — see `PlacesMonitor`.
+    var placesEnabled: Bool {
+        didSet { defaults.set(placesEnabled, forKey: Key.placesEnabled) }
+    }
+    var trustedNetworks: [TrustedNetwork] {
+        didSet { Self.store(trustedNetworks, forKey: Key.trustedNetworks, in: defaults) }
+    }
+    var trustedLocations: [TrustedLocation] {
+        didSet { Self.store(trustedLocations, forKey: Key.trustedLocations, in: defaults) }
+    }
+    /// While Places has Glance paused, the lock screen still shows the notch — minimal style, Glance mark on the left and
+    /// a location arrow that crosses itself out on the right — instead of nothing. See `NotchOverlayController.armPlacesNotice()`.
+    var placesShowsLockScreenNotice: Bool {
+        didSet { defaults.set(placesShowsLockScreenNotice, forKey: Key.placesShowsLockScreenNotice) }
+    }
+
+    private static func store<T: Encodable>(_ value: T, forKey key: String, in defaults: UserDefaults) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        defaults.set(data, forKey: key)
+    }
+
+    private static func load<T: Decodable>(_ type: T.Type, forKey key: String, in defaults: UserDefaults) -> T? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
     private init() {
         // Enabled by default — onboarding already enrolled a face and set a
         // password specifically to use Face Unlock.
@@ -377,6 +407,13 @@ final class GlanceSettings {
         onboardingSavedFaceID = defaults.string(forKey: Key.onboardingSavedFaceID)
             .flatMap(UUID.init(uuidString:))
         hasAcknowledgedSecurityNotice = defaults.object(forKey: Key.hasAcknowledgedSecurityNotice) as? Bool ?? false
+
+        // Off by default: Places only ever narrows where Glance runs, and needs Location access the user grants from its page.
+        placesEnabled = defaults.object(forKey: Key.placesEnabled) as? Bool ?? false
+        trustedNetworks = Self.load([TrustedNetwork].self, forKey: Key.trustedNetworks, in: defaults) ?? []
+        trustedLocations = Self.load([TrustedLocation].self, forKey: Key.trustedLocations, in: defaults) ?? []
+        // Off by default: opt-in from the Places page.
+        placesShowsLockScreenNotice = defaults.object(forKey: Key.placesShowsLockScreenNotice) as? Bool ?? false
 
         // Push into the nonisolated mirror immediately, or FaceRecognitionPipeline
         // would keep its own default until the slider is first touched.

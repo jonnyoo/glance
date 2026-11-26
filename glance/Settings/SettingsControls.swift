@@ -482,6 +482,54 @@ struct SettingsEmptyStateView: View {
     }
 }
 
+/// Centered icon + title + subtitle + primary button — a feature's "off" page
+/// that explains what it does before switching it on (today, Places). The
+/// optional `warning` sits above the button, e.g. a missing permission.
+struct SettingsIntroView: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+    let buttonTitle: String
+    var isButtonEnabled: Bool = true
+    var warning: String? = nil
+    let action: () -> Void
+
+    var body: some View {
+        VStack(spacing: SettingsMetrics.emptyStateSpacing) {
+            Image(systemName: icon)
+                .font(.system(size: SettingsMetrics.emptyStateIconSize, weight: .regular))
+                .foregroundStyle(GlanceTheme.accent)
+
+            VStack(spacing: 4) {
+                Text(title)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(SettingsMetrics.textPrimary)
+                Text(subtitle)
+                    .font(SettingsMetrics.rowFont)
+                    .foregroundStyle(SettingsMetrics.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let warning {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(GlanceTheme.statusDenied)
+                    Text(warning)
+                        .foregroundStyle(SettingsMetrics.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.system(size: 12))
+                .frame(maxWidth: 340)
+            }
+
+            SettingsPrimaryButton(title: buttonTitle, isEnabled: isButtonEnabled, action: action)
+                .padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity, minHeight: SettingsMetrics.emptyStateMinHeight)
+    }
+}
+
 /// Section caption used above a group of rows on a settings page (distinct
 /// from the sidebar's own section headers).
 struct SettingsCaption: View {

@@ -143,8 +143,17 @@ struct SettingsWindowView: View {
                 .help("Refresh camera list")
             }
 
+            // Only while Places is on — there's nothing to report otherwise.
+            if environment.placesMonitor.gate != .notRequired {
+                PlacesHeaderButton(placesMonitor: environment.placesMonitor) {
+                    withAnimation(SettingsMetrics.tabSelectionAnimation) { selection = .places }
+                }
+                .transition(.opacity)
+            }
+
             SessionLockButton(pocController: environment.pocController)
         }
+        .animation(SettingsMetrics.stateTransitionAnimation, value: environment.placesMonitor.gate == .notRequired)
         .padding(.horizontal, SettingsMetrics.contentHorizontalPadding)
         .frame(height: SettingsMetrics.headerHeight)
     }
@@ -170,6 +179,8 @@ struct SettingsWindowView: View {
                     coordinator: environment.faceUnlockCoordinator,
                     pocController: environment.pocController
                 )
+            case .places:
+                PlacesSettingsPage(placesMonitor: environment.placesMonitor, pocController: environment.pocController)
             case .about:
                 AboutSettingsPage(updater: environment.updater, environment: environment)
             case .debugFaceLab:
