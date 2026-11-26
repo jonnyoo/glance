@@ -199,17 +199,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         updateStatusItemForPermissions()
     }
 
-    /// Plain mark normally; with a red dot (bottom right) while the session is locked (glance is effectively off) or
+    /// Plain mark normally; struck through while the session is locked (Glance is off); a red dot (bottom right) while
     /// Camera/Accessibility is missing. A missing permission also gets a tooltip and a menu row.
     private func updateStatusItemForPermissions() {
         guard let statusItem else { return }
         let missing = environment.permissionMonitor.missing
         let hasProblem = !missing.isEmpty
         let isLocked = !SecureCredentialManager.isSessionUnlocked
-        // A problem outranks the Places arrow — it's the thing the user needs to act on.
+        // A missing permission outranks everything — it's the thing the user needs to act on. Off comes next: the Places
+        // arrow would be meaningless while Glance isn't running at all.
         let badge: MenuBarBadge
-        if hasProblem || isLocked {
+        if hasProblem {
             badge = .error
+        } else if isLocked {
+            badge = .off
         } else {
             switch environment.placesMonitor.gate {
             case .notRequired: badge = .none
@@ -255,6 +258,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             icon.size = size
             icon.isTemplate = true // lets the menu bar tint it for light/dark/wallpaper
             return icon
+        case .off:
+            return crossedOutIcon(base: base, size: size)
         case .trustedPlace:
             return placesIcon(base: base, size: size, symbol: "location.fill")
         case .awayFromTrustedPlace:
@@ -278,6 +283,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             return true
         }
         icon.isTemplate = false
+        return icon
+    }
+
+    /// The mark with a slash through it, like an SF Symbol `.slash` variant: a gap is knocked out along the slash so the
+    /// line reads cleanly against the filled mark. Monochrome, so it stays a template and follows the menu bar's tint.
+    private static func crossedOutIcon(base: NSImage, size: NSSize) -> NSImage {
+        let icon = NSImage(size: size, flipped: false) { rect in
+            base.draw(in: rect)
+            let slash = NSBezierPath()
+            slash.move(to: NSPoint(x: rect.minX + 1.5, y: rect.maxY - 0.5))
+            slash.line(to: NSPoint(x: rect.maxX - 1.5, y: rect.minY + 0.5))
+            slash.lineCapStyle = .round
+            NSGraphicsContext.current?.compositingOperation = .destinationOut
+            NSColor.black.setStroke()
+            slash.lineWidth = 3.6
+            slash.stroke()
+            NSGraphicsContext.current?.compositingOperation = .sourceOver
+            slash.lineWidth = 1.4
+            slash.stroke()
+            return true
+        }
+        icon.isTemplate = true
         return icon
     }
 
@@ -527,8 +554,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 /// What sits in the bottom-right corner of the menu bar mark.
 private enum MenuBarBadge {
     case none
-    /// Red dot: session locked or a permission missing.
+    /// Red dot: a permission is missing.
     case error
+    /// The mark struck through: Glance is off (session locked).
+    case off
     /// Places arrow: Places is on and this is a trusted network or location.
     case trustedPlace
     /// Crossed-out Places arrow: Places is on but this isn't (or isn't yet confirmed as) a trusted place, so Glance is paused.

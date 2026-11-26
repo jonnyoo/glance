@@ -697,6 +697,8 @@ final class OnboardingController {
     /// Tears down everything onboarding spun up: camera, sweep overlay,
     /// and permissions polling. Idempotent.
     func teardown() {
+        // Onboarding's display override ends with onboarding; Face Unlock goes back to the "Display on" setting.
+        NotchGeometry.onboardingScreenOverrideID = nil
         stopPermissionsPolling()
         camera.stop()
         sweepWindow.dismiss()
@@ -786,10 +788,12 @@ final class OnboardingController {
         applyDisplayPinForCameraSelection()
     }
 
-    /// Pins the Face Unlock panel to the MacBook's own screen while the built-in camera
-    /// is selected (auto-resolved or explicitly chosen), and releases that pin otherwise
-    /// so the panel returns to the user's normal (often external-monitor) screen. Only
-    /// meaningful with more than one screen connected — nothing to move on just one.
+    /// Keeps the onboarding panel on the MacBook's own screen while the built-in camera
+    /// is selected (auto-resolved or explicitly chosen), and releases that otherwise. Only
+    /// for the length of onboarding (`NotchGeometry.onboardingScreenOverrideID`, cleared in
+    /// `teardown()`) — it never writes the user's "Display on" setting, so Face Unlock keeps
+    /// using the main display (or whatever they pick) afterwards. Only meaningful with more
+    /// than one screen connected — nothing to move on just one.
     /// Called whenever the pick changes and again when the step first appears, so an
     /// untouched system-default choice that happens to resolve to the built-in camera
     /// still moves the panel.
@@ -798,11 +802,9 @@ final class OnboardingController {
         let isBuiltIn = resolveSelectedCameraDevice()?.deviceType == .builtInWideAngleCamera
         if isBuiltIn {
             guard let builtInScreen = NSScreen.screens.first(where: { $0.isBuiltIn }) else { return }
-            GlanceSettings.shared.preferredDisplayID = builtInScreen.stableDisplayID
-            GlanceSettings.shared.preferredDisplayName = builtInScreen.localizedName
+            NotchGeometry.onboardingScreenOverrideID = builtInScreen.stableDisplayID
         } else {
-            GlanceSettings.shared.preferredDisplayID = nil
-            GlanceSettings.shared.preferredDisplayName = nil
+            NotchGeometry.onboardingScreenOverrideID = nil
         }
     }
 

@@ -33,12 +33,12 @@ enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// `.yourFace` uses a custom mark — SF Symbols has no equivalent.
+    /// `.yourFace` uses the menu bar mark (`MenuBarIcon`) — SF Symbols has no equivalent.
     /// Every other tab is a built-in symbol; see `SettingsTabIcon`.
     var icon: SettingsTabIcon {
         switch self {
         case .general: return .system("gearshape.fill")
-        case .yourFace: return .asset("YourFaceIcon")
+        case .yourFace: return .asset("MenuBarIcon")
         case .password: return .system("lock.fill")
         case .camera: return .system("video.fill")
         case .recognition: return .system("sparkle")

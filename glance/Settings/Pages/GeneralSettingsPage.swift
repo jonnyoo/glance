@@ -96,14 +96,7 @@ struct GeneralSettingsPage: View {
     // MARK: - Locked
 
     private var lockedState: some View {
-        SettingsEmptyStateView(
-            icon: "lock.fill",
-            message: "Glance is off",
-            buttonTitle: isUnlocking ? "Authenticating…" : "Turn on with Touch ID",
-            isButtonEnabled: !isUnlocking,
-            caption: sessionError,
-            action: unlock
-        )
+        GlanceOffStateView(isUnlocking: isUnlocking, error: sessionError, action: unlock)
     }
 
     // MARK: - Unlocked
@@ -276,7 +269,7 @@ struct GeneralSettingsPage: View {
 
     private var displayLabel: String {
         guard let targetID = settings.preferredDisplayID else { return "Main display" }
-        if let connected = screens.first(where: { $0.stableDisplayID == targetID }) {
+        if let connected = screens.first(where: { $0.matches(storedDisplayID: targetID) }) {
             return connected.localizedName
         }
         // Picked, but not currently connected — say so rather than showing

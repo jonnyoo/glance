@@ -214,26 +214,57 @@ struct NotchGeometry {
         return NotchGeometry(closedSize: CGSize(width: width, height: height), isPhysicalNotch: true)
     }
 
-    /// Picks the screen the overlay should show on. If a display is pinned
-    /// (`GlanceSettings.preferredDisplayID`), it's used only if still connected — no
-    /// fallback. Otherwise: the physical notch if any display has one, else the primary screen.
+    /// Onboarding's camera step moves the panel next to the built-in camera while enrolling. Held in memory only and
+    /// cleared when onboarding tears down, so it never becomes the user's "Display on" choice.
+    @MainActor
+    static var onboardingScreenOverrideID: String?
+
+    /// Picks the screen the overlay should show on. Onboarding's temporary override wins while set. If a display is
+    /// pinned (`GlanceSettings.preferredDisplayID`), it's used only if still connected — no fallback. Otherwise: the
+    /// physical notch if any display has one, else the primary screen.
     @MainActor
     static func preferredScreen() -> NSScreen? {
+        if let overrideID = onboardingScreenOverrideID, let screen = NSScreen.screen(withStoredID: overrideID) {
+            return screen
+        }
         if let targetID = GlanceSettings.shared.preferredDisplayID {
-            return NSScreen.screens.first { $0.stableDisplayID == targetID }
+            let screen = NSScreen.screen(withStoredID: targetID)
+            // A pin saved before display UUIDs were used: rewrite it now that it's matched, so it survives the next
+            // reboot/reconnect (when the old display number may be reassigned).
+            if let screen, let uuid = screen.stableDisplayID, uuid != targetID {
+                GlanceSettings.shared.preferredDisplayID = uuid
+            }
+            return screen
         }
         return NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main
     }
 }
 
 extension NSScreen {
-    /// Stable enough to persist a user's display choice across launches — the only
-    /// per-display identity AppKit exposes.
+    /// The display's current `CGDirectDisplayID`. Not persistable on its own: macOS can hand out a different number after
+    /// a reboot, a reconnect, or opening/closing the lid.
+    private var displayNumber: CGDirectDisplayID? {
+        deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+    }
+
+    /// The display's permanent UUID (derived from vendor/model/serial), so a saved display choice survives reboots and
+    /// reconnects. This is what gets persisted.
     var stableDisplayID: String? {
-        guard let number = deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else {
-            return nil
-        }
-        return String(number)
+        guard let number = displayNumber,
+              let uuid = CGDisplayCreateUUIDFromDisplayID(number)?.takeRetainedValue()
+        else { return nil }
+        return CFUUIDCreateString(nil, uuid) as String
+    }
+
+    /// Whether a saved display ID refers to this screen — either its UUID, or (for pins saved by older versions) its
+    /// display number.
+    func matches(storedDisplayID id: String) -> Bool {
+        if id == stableDisplayID { return true }
+        return displayNumber.map { String($0) } == id
+    }
+
+    static func screen(withStoredID id: String) -> NSScreen? {
+        screens.first { $0.matches(storedDisplayID: id) }
     }
 
     /// True for the Mac's own display (vs. an external monitor) — used to pin the Face

@@ -488,10 +488,12 @@ struct SettingsEmptyStateView: View {
 struct SettingsIntroView: View {
     let icon: String
     let title: String
-    let subtitle: String
+    var subtitle: String? = nil
     let buttonTitle: String
     var isButtonEnabled: Bool = true
     var warning: String? = nil
+    /// Plain text under the button, e.g. why the last attempt failed.
+    var caption: String? = nil
     let action: () -> Void
 
     var body: some View {
@@ -504,11 +506,13 @@ struct SettingsIntroView: View {
                 Text(title)
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(SettingsMetrics.textPrimary)
-                Text(subtitle)
-                    .font(SettingsMetrics.rowFont)
-                    .foregroundStyle(SettingsMetrics.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(SettingsMetrics.rowFont)
+                        .foregroundStyle(SettingsMetrics.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             if let warning {
@@ -525,8 +529,32 @@ struct SettingsIntroView: View {
 
             SettingsPrimaryButton(title: buttonTitle, isEnabled: isButtonEnabled, action: action)
                 .padding(.top, 4)
+
+            if let caption {
+                SettingsCaption(text: caption)
+                    .multilineTextAlignment(.center)
+            }
         }
         .frame(maxWidth: .infinity, minHeight: SettingsMetrics.emptyStateMinHeight)
+    }
+}
+
+/// The shared "Glance is off" screen every session-gated page shows while locked — the Places intro's layout, with a
+/// lock. "Turn on" still goes through Touch ID; the prompt itself says so.
+struct GlanceOffStateView: View {
+    let isUnlocking: Bool
+    var error: String? = nil
+    let action: () -> Void
+
+    var body: some View {
+        SettingsIntroView(
+            icon: "lock.fill",
+            title: "Glance is off",
+            buttonTitle: isUnlocking ? "Authenticating…" : "Turn on",
+            isButtonEnabled: !isUnlocking,
+            caption: error,
+            action: action
+        )
     }
 }
 
