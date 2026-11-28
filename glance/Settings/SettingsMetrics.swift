@@ -52,9 +52,9 @@ enum SettingsMetrics {
 
     // MARK: - Tab bar
     //
-    // Floating pill pinned to the bottom edge, above the scrolling page. Same
-    // `.sidebar` material as the window, blended within-window so it blurs
-    // the rows passing beneath it, plus `tabBarTint` to lift it a touch.
+    // Floating pill pinned to the bottom edge, above the scrolling page. The
+    // window's own `.sidebar` material (same saturation and tint opacity, so
+    // it matches the window), plus `tabBarTint` to lift it a touch.
 
     static let tabBarHeight: CGFloat = 54
     static let tabBarBottomInset: CGFloat = 14

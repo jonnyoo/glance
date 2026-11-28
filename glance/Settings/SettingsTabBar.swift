@@ -57,8 +57,15 @@ struct SettingsTabBar: View {
         .padding(.horizontal, SettingsMetrics.tabBarHorizontalPadding)
         .frame(height: SettingsMetrics.tabBarHeight)
         .background {
-            Capsule()
-                .fill(.regularMaterial)
+            // The window's own material — same saturation boost and thinned
+            // tint (see `AppearanceAdaptiveVisualEffectView`) — so the bar
+            // reads as a lighter pane of the same glass. SwiftUI's
+            // `.regularMaterial` can't take those adjustments and showed the
+            // desktop greyer and flatter than the window around it. Rows
+            // passing beneath are already dissolved by the bottom scroll-edge
+            // fade, so it needn't blur them itself.
+            VisualEffectView()
+                .clipShape(Capsule())
                 .padding(outerStretchEdge, -outerStretch)
             Capsule()
                 .fill(SettingsMetrics.tabBarTint)

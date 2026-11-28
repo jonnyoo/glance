@@ -992,8 +992,10 @@ struct VisualEffectView: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: AppearanceAdaptiveVisualEffectView, context: Context) {
-        nsView.material = material
-        nsView.blendingMode = blendingMode
+        // Guarded: the tab bar's copy is updated on every frame of a swipe,
+        // and reassigning a material can make AppKit rebuild its layers.
+        if nsView.material != material { nsView.material = material }
+        if nsView.blendingMode != blendingMode { nsView.blendingMode = blendingMode }
     }
 }
 
