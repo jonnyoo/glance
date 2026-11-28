@@ -246,9 +246,40 @@ enum OnboardingMetrics {
     /// Beat of stillness after a pose change before the next sweep plays.
     static let sweepPoseDelay: Double = 0.36
 
-    /// How long `presentOnce(direction:)` waits before tearing its window down — sized to
-    /// the slowest streak in `EnrollmentDirectionSweep.makeSpecs()` plus a small buffer.
-    static let introSweepAutoDismissDelay: Double = 1.6
+    // MARK: - Intro sweep (see IntroNotchSweep)
+
+    /// Overall strength of the ribbons pouring out of the notch on the first page.
+    static let introSweepOpacity: Double = 0.85
+    /// How far the outermost ribbons lean from straight down, in degrees.
+    static let introSweepFanAngle: Double = 12
+    /// Share of ribbons that stray off their neighbours' heading, and by up
+    /// to how much (degrees, left or right).
+    static let introSweepStrayChance: Double = 0.3
+    static let introSweepStrayAngle: Double = 7
+    /// Share of ribbons that leave a beat after the rest (0.12–0.4s late).
+    static let introSweepLateChance: Double = 0.4
+    /// Share of ribbons that move noticeably faster than the rest.
+    static let introSweepFastChance: Double = 0.3
+    /// How many ribbons pour out of the notch.
+    static let introSweepRibbonCount = 28
+    /// How many soft haze glows fill in behind the streaks, and how strong
+    /// they are (1 = as designed; lower lets the gaps show through again).
+    static let introSweepHazeCount = 12
+    static let introSweepHazeStrength: Double = 1
+    /// Blur on the streaks, relative to the Places page's ribbons (1 = the
+    /// same, higher = hazier).
+    static let introSweepStreakSoftness: CGFloat = 1.6
+    /// Share of the top edge the ribbons start from, centred (0.5 = 25%–75%).
+    static let introSweepOriginSpread: Double = 0.5
+    /// Each ribbon's speed at the end of its fall, relative to its speed
+    /// shooting out of the top (1 = no slowdown, lower = eases off more).
+    static let introSweepEndSpeed: Double = 0.25
+    /// Stretches every ribbon's fall (streaks and haze alike); 1 is the
+    /// original pace, higher is slower.
+    static let introSweepSlowdown: Double = 1.35
+    /// How long `presentIntroSweep()` waits before tearing its window down —
+    /// the last ribbon's finish, plus a small buffer.
+    static var introSweepAutoDismissDelay: Double { IntroNotchSweep.totalDuration + 0.15 }
 }
 
 extension View {

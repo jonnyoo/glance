@@ -127,86 +127,24 @@ private struct RisingStreak: View {
             x: (startPoint.x + endPoint.x) / 2 + spec.bow * canvas.width,
             y: (startPoint.y + endPoint.y) / 2
         )
-        let point = Self.bezier(startPoint, control, endPoint, eased)
-        let heading = Self.heading(startPoint, control, endPoint, eased)
+        let point = LightRibbonPath.point(startPoint, control, endPoint, eased)
+        let heading = LightRibbonPath.heading(startPoint, control, endPoint, eased)
 
-        layers
-            .rotationEffect(.radians(heading))
-            .position(point)
-            .opacity(Self.opacity(at: t, peak: spec.peakOpacity))
-    }
-
-    /// The onboarding ribbon recipe, scaled down and kept in the saturated
-    /// blues (the near-white shades washed out to grey against the window's
-    /// material): a wide soft glow, a body, a bright core, and on the vivid
-    /// ones a pale highlight — dim tail at the back, brightest toward the head.
-    private var layers: some View {
-        ZStack {
-            ribbon(
-                thickness: spec.thickness * 2.2, length: spec.length, blur: 30 * spec.blurScale,
-                opacity: spec.isVivid ? 0.34 : 0.22,
-                colors: [GlanceTheme.accentDeep, GlanceTheme.accent]
-            )
-            ribbon(
-                thickness: spec.thickness, length: spec.length, blur: 14 * spec.blurScale,
-                opacity: spec.isVivid ? 0.58 : 0.4,
-                colors: [GlanceTheme.accent, GlanceTheme.accentBright]
-            )
-            ribbon(
-                thickness: spec.thickness * 0.4, length: spec.length, blur: 6 * spec.blurScale,
-                opacity: spec.isVivid ? 0.72 : 0.48,
-                colors: [GlanceTheme.accent, GlanceTheme.accentBright]
-            )
-            if spec.hasHighlight, spec.isVivid {
-                ribbon(
-                    thickness: spec.thickness * 0.12, length: spec.length * 0.7, blur: 3,
-                    opacity: 0.3,
-                    colors: [GlanceTheme.accentBright, GlanceTheme.accentPale]
-                )
-            }
-        }
-    }
-
-    private func ribbon(
-        thickness: CGFloat, length: CGFloat, blur: CGFloat, opacity: Double, colors: [Color]
-    ) -> some View {
-        Capsule()
-            .fill(
-                LinearGradient(
-                    stops: [
-                        .init(color: colors[0].opacity(0), location: 0),
-                        .init(color: colors[0].opacity(0.6), location: 0.18),
-                        .init(color: colors[1], location: 0.55),
-                        .init(color: colors[1].opacity(0.85), location: 0.82),
-                        .init(color: colors[1].opacity(0), location: 1),
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            )
-            .frame(width: length, height: thickness)
-            .blur(radius: blur)
-            .opacity(opacity)
+        LightRibbon(
+            thickness: spec.thickness,
+            length: spec.length,
+            blurScale: spec.blurScale,
+            isVivid: spec.isVivid
+        )
+        .rotationEffect(.radians(heading))
+        .position(point)
+        .opacity(Self.opacity(at: t, peak: spec.peakOpacity))
     }
 
     // MARK: Curve
 
     private static func easeInOut(_ t: Double) -> Double {
         t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
-    }
-
-    private static func bezier(_ a: CGPoint, _ c: CGPoint, _ b: CGPoint, _ t: Double) -> CGPoint {
-        let u = 1 - t
-        return CGPoint(
-            x: u * u * a.x + 2 * u * t * c.x + t * t * b.x,
-            y: u * u * a.y + 2 * u * t * c.y + t * t * b.y
-        )
-    }
-
-    private static func heading(_ a: CGPoint, _ c: CGPoint, _ b: CGPoint, _ t: Double) -> Double {
-        let dx = 2 * (1 - t) * (c.x - a.x) + 2 * t * (b.x - c.x)
-        let dy = 2 * (1 - t) * (c.y - a.y) + 2 * t * (b.y - c.y)
-        return atan2(dy, dx)
     }
 
     /// Quick fade in as it clears the bottom edge, a hold, then a long

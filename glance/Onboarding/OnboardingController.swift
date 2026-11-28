@@ -205,12 +205,13 @@ final class OnboardingController {
     /// recreated whenever navigation leaves and returns to `.intro`.
     private var hasPlayedIntroSweep = false
 
-    /// Plays the intro screen's one-time top-to-bottom light sweep full-screen via the
-    /// same `sweepWindow` guided enrollment uses. No-op after the first call this session.
+    /// Plays the intro screen's one-time light sweep — ribbons pouring out of the notch
+    /// (`IntroNotchSweep`) — full-screen via the same `sweepWindow` guided enrollment
+    /// uses. No-op after the first call this session.
     func playIntroSweepIfNeeded() {
         guard !hasPlayedIntroSweep else { return }
         hasPlayedIntroSweep = true
-        sweepWindow.presentOnce(direction: .down)
+        sweepWindow.presentIntroSweep()
     }
 
     /// Who this run is enrolling. Recapture is keyed by `id` rather than name so the

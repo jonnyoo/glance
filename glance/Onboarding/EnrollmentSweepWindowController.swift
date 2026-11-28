@@ -46,16 +46,17 @@ final class EnrollmentSweepWindowController {
         self.window = window
     }
 
-    /// One-shot variant for the intro's single flourish: shows exactly one direction once,
-    /// then tears itself down on a timer — no external `dismiss()` needed.
-    func presentOnce(direction: EnrollmentSweepDirection) {
+    /// One-shot variant for the intro's single flourish: light pouring out of the notch
+    /// (`IntroNotchSweep`), played once, then torn down on a timer — no external
+    /// `dismiss()` needed.
+    func presentIntroSweep() {
         dismissTask?.cancel()
         dismissTask = nil
         tearDownWindow()
 
         guard let screen = NotchGeometry.preferredScreen() else { return }
 
-        let hostingView = NSHostingView(rootView: EnrollmentDirectionSweep(direction: direction))
+        let hostingView = NSHostingView(rootView: IntroNotchSweep())
         hostingView.sizingOptions = []
         hostingView.frame = NSRect(origin: .zero, size: screen.frame.size)
 
