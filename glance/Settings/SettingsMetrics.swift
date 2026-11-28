@@ -109,6 +109,17 @@ enum SettingsMetrics {
     static let tabBarOverscrollStretch: CGFloat = 30
     /// A touch of vertical squash as it stretches, so it reads as elastic.
     static let tabBarOverscrollSquash: CGFloat = 0.06
+    // MARK: - Light sweep (see SettingsLightSweep)
+
+    /// Overall strength of the rising light ribbons behind Places' "Turn on"
+    /// intro. Light mode needs more to read against the pale material.
+    /// Per-ribbon sizes, speeds and reach live in SettingsLightSweep.
+    static let lightSweepOpacityDark: Double = 0.55
+    static let lightSweepOpacityLight: Double = 0.8
+    /// Multiplies every ribbon's rise time and rest; 1 is the original pace,
+    /// higher is slower.
+    static let lightSweepSlowdown: Double = 1.35
+
     // MARK: - Easter egg (see SettingsEasterEgg)
 
     /// Finger travel past General or the last tab, as a fraction of the window width, that

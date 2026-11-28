@@ -43,6 +43,9 @@ struct PlacesSettingsPage: View {
                 .accessibilityHidden(!isSessionUnlocked)
         }
         .animation(SettingsMetrics.stateTransitionAnimation, value: isSessionUnlocked)
+        // Light ribbons rise behind the "Turn on" intro — not the locked
+        // prompt, and not once Places is on. See SettingsLightSweep.
+        .preference(key: SettingsLightSweepKey.self, value: isSessionUnlocked && !isOn)
         .onAppear { pocController.refreshCredentialStatus() }
         .onChange(of: isSessionUnlocked) { _, unlocked in
             guard !unlocked else { return }

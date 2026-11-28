@@ -185,6 +185,8 @@ private struct SettingsPagerTabBar: View {
 private struct SettingsPageScroll: View {
     let tab: SettingsTab
     let environment: AppEnvironment
+    /// Set by a page via `SettingsLightSweepKey` (Places' "Turn on" intro).
+    @State private var showsLightSweep = false
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
@@ -200,6 +202,18 @@ private struct SettingsPageScroll: View {
         // Fixed to the viewport, so rows dissolve as they scroll under the
         // header or the tab bar; rows also blur themselves via `scrollEdgeBlur()`.
         .mask { ScrollEdgeFeatherMask() }
+        // Behind the scroll view and outside its edge fade, pinned to the
+        // window's bottom rather than scrolling with the content. Only built
+        // while asked for, so it costs nothing on every other page/state.
+        .background {
+            if showsLightSweep {
+                SettingsLightSweep()
+                    .transition(.opacity)
+            }
+        }
+        .onPreferenceChange(SettingsLightSweepKey.self) { shows in
+            withAnimation(SettingsMetrics.stateTransitionAnimation) { showsLightSweep = shows }
+        }
     }
 
     @ViewBuilder
