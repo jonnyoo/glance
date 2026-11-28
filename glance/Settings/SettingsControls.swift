@@ -966,13 +966,13 @@ struct VisualEffectView: NSViewRepresentable {
     /// desktop wallpaper — re-measure if the backdrop or material changes.
     private static let lightSaturationFilter: CIFilter = {
         let filter = CIFilter(name: "CIColorControls")!
-        filter.setValue(1.75, forKey: "inputSaturation")
+        filter.setValue(1.55, forKey: "inputSaturation")
         return filter
     }()
 
     private static let darkSaturationFilter: CIFilter = {
         let filter = CIFilter(name: "CIColorControls")!
-        filter.setValue(1.2, forKey: "inputSaturation")
+        filter.setValue(1.1, forKey: "inputSaturation")
         return filter
     }()
 
@@ -998,20 +998,103 @@ struct VisualEffectView: NSViewRepresentable {
 }
 
 /// Swaps between `VisualEffectView`'s light/dark saturation filters live,
-/// reacting to the user toggling System Settings' appearance while open.
+/// reacting to the user toggling System Settings' appearance while open,
+/// and thins the material's frosted tint for a more transparent window —
+/// see `SettingsMetrics.windowMaterialTintOpacityDark`.
 final class AppearanceAdaptiveVisualEffectView: NSVisualEffectView {
     var lightFilter: CIFilter?
     var darkFilter: CIFilter?
 
+    private var windowObservers: [NSObjectProtocol] = []
+
+    private var isDark: Bool {
+        effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    }
+
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         applyFilterForCurrentAppearance()
+        scheduleTintOpacity()
     }
 
     func applyFilterForCurrentAppearance() {
-        let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let filter = isDark ? darkFilter : lightFilter
         layer?.filters = filter.map { [$0] }
+    }
+
+    // MARK: Tint opacity
+    //
+    // There's no public knob for a material's translucency, and lowering
+    // the view's own alpha only reveals the window's opaque grey behind it
+    // (the window stays opaque for its native corner mask — see
+    // `WindowConfiguringView`). Instead this turns down the material's
+    // internal `fill` and `tone` tint layers, leaving its `backdrop` blur
+    // as is. Those are AppKit-internal layer names (identical in light and
+    // dark, verified on macOS 26); if a future macOS renames them this
+    // simply finds nothing and the stock material shows.
+    //
+    // AppKit rebuilds the material's layers on appearance and key-state
+    // changes, so the opacity is reapplied after each.
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        windowObservers.forEach(NotificationCenter.default.removeObserver)
+        windowObservers = []
+        guard let window else { return }
+        let names: [Notification.Name] = [
+            NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
+            NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification,
+        ]
+        windowObservers = names.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleTintOpacity() }
+            }
+        }
+        scheduleTintOpacity()
+    }
+
+    override func layout() {
+        super.layout()
+        applyTintOpacity()
+    }
+
+    /// Next runloop turn: AppKit swaps the material's layers in after the
+    /// notification that triggered the change.
+    private func scheduleTintOpacity() {
+        DispatchQueue.main.async { [weak self] in self?.applyTintOpacity() }
+    }
+
+    private func applyTintOpacity() {
+        guard let root = layer else { return }
+        let opacity = isDark
+            ? SettingsMetrics.windowMaterialTintOpacityDark
+            : SettingsMetrics.windowMaterialTintOpacityLight
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+
+        func visit(_ container: CALayer) {
+            let children = container.sublayers ?? []
+            // Only a material that's actually blurring the desktop; the
+            // inactive state's opaque fill has no backdrop, and thinning it
+            // would just expose the window's grey.
+            let isTranslucent = children.contains { $0.name?.lowercased() == "backdrop" }
+            for child in children {
+                if child.name == "fill" || child.name == "tone" {
+                    // Restores 1 if AppKit reuses the layer for that state.
+                    let target = isTranslucent ? opacity : 1
+                    if child.opacity != target { child.opacity = target }
+                } else {
+                    visit(child)
+                }
+            }
+        }
+        visit(root)
+    }
+
+    deinit {
+        windowObservers.forEach(NotificationCenter.default.removeObserver)
     }
 }
 

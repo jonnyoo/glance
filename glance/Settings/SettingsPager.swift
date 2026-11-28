@@ -39,7 +39,9 @@ final class SettingsPagerModel: NSObject {
     /// Horizontal displacement of `current`. Negative pushes it left, which
     /// reveals the next tab from the trailing edge; positive reveals the
     /// previous tab from the leading edge.
-    private(set) var offset: CGFloat = 0
+    private(set) var offset: CGFloat = 0 {
+        didSet { refreshEasterEggPeekEdge() }
+    }
 
     @ObservationIgnored var pageWidth: CGFloat = SettingsMetrics.windowSize.width
     @ObservationIgnored private(set) var tabs: [SettingsTab] = SettingsTab.visibleTabs(includingDebug: false)
@@ -54,6 +56,22 @@ final class SettingsPagerModel: NSObject {
     /// The page a release would land on as of the last haptic, so the
     /// trackpad clicks exactly when that changes — see `updateLandingHaptic`.
     @ObservationIgnored private var hapticLandingTab: SettingsTab?
+    /// How many of the easter egg's charge-up haptic ticks this pull has
+    /// already played — see `updateEasterEgg`.
+    @ObservationIgnored private var easterEggTicksPlayed = 0
+
+    // MARK: Easter egg
+
+    /// Bumped each time a pull past either end releases the easter egg; the
+    /// burst layer watches it to spit out a fresh volley of icons.
+    private(set) var easterEggReleases = 0
+    /// Which window edge the latest release spat its icons out of.
+    private(set) var lastEasterEggEdge: HorizontalEdge = .leading
+    /// The edge whose easter egg icon is currently peeking in, if any.
+    /// Stored (not derived from `offset`) and only written when it actually
+    /// changes, so the peek views stay idle through ordinary swipes instead
+    /// of re-rendering on every frame of every one.
+    private(set) var easterEggPeekEdge: HorizontalEdge?
 
     // MARK: Spring state
 
@@ -89,6 +107,38 @@ final class SettingsPagerModel: NSObject {
     var edgeOverscroll: CGFloat {
         guard incoming == nil, pageWidth > 0 else { return 0 }
         return -offset / pageWidth
+    }
+
+    /// The window edge being pulled away from while overscrolling past the
+    /// first tab (`.leading`) or the last (`.trailing`); `nil` otherwise.
+    var easterEggEdge: HorizontalEdge? {
+        easterEggEdge(forOffset: offset)
+    }
+
+    private func refreshEasterEggPeekEdge() {
+        let edge = easterEggCharge > SettingsMetrics.easterEggPeekStart ? easterEggEdge : nil
+        if edge != easterEggPeekEdge { easterEggPeekEdge = edge }
+    }
+
+    /// 0…1: how wound-up the easter egg is while pulling past either end.
+    /// Read from the on-screen (rubber-banded) offset, so the peeking icon
+    /// retracts with the page as it springs back.
+    var easterEggCharge: CGFloat {
+        guard easterEggEdge != nil else { return 0 }
+        let full = rubberBand(easterEggPullDistance)
+        return full > 0 ? min(1, abs(offset) / full) : 0
+    }
+
+    private func easterEggEdge(forOffset value: CGFloat) -> HorizontalEdge? {
+        guard incoming == nil else { return nil }
+        if value > 0, current == tabs.first { return .leading }
+        if value < 0, current == tabs.last { return .trailing }
+        return nil
+    }
+
+    /// Finger travel past the first/last tab that releases the easter egg.
+    private var easterEggPullDistance: CGFloat {
+        pageWidth * SettingsMetrics.easterEggPullDistance
     }
 
     /// The page that owns the shared header (e.g. Camera's refresh button)
@@ -166,6 +216,7 @@ final class SettingsPagerModel: NSObject {
         rawOffset = incoming == nil ? inverseRubberBand(offset) : offset
         velocitySamples.removeAll()
         hapticLandingTab = dominantTab
+        easterEggTicksPlayed = 0
         isInteracting = true
     }
 
@@ -188,6 +239,8 @@ final class SettingsPagerModel: NSObject {
 
         velocitySamples.append((timestamp, delta))
         velocitySamples.removeAll { timestamp - $0.time > 0.1 }
+
+        updateEasterEgg()
     }
 
     func endInteraction(timestamp: TimeInterval) {
@@ -227,6 +280,50 @@ final class SettingsPagerModel: NSObject {
             velocity: velocity,
             spring: SettingsMetrics.pageSettleSpring
         )
+    }
+
+    // MARK: - Easter egg
+
+    /// Pulling past General (or past the last tab, mirrored) winds the
+    /// easter egg up: haptic ticks
+    /// that come faster and land harder the further the fingers go, then —
+    /// once they've gone far enough — a release that lets go of the page on
+    /// its own, mid-swipe, and spits out the icons.
+    private func updateEasterEgg() {
+        guard let edge = easterEggEdge(forOffset: rawOffset), easterEggPullDistance > 0 else {
+            easterEggTicksPlayed = 0
+            return
+        }
+        // Measured on the finger's raw travel, not the rubber-banded page,
+        // so the ramp keeps pace with the hand even as the band stiffens.
+        let pull = abs(rawOffset) / easterEggPullDistance
+        if pull >= 1 {
+            releaseEasterEgg(from: edge)
+            return
+        }
+
+        // Tick k sits at (k/N)^0.55 of the pull: sparse at first, bunching
+        // up toward the release so it feels like it's revving.
+        let count = SettingsMetrics.easterEggHapticTicks
+        let ticks = Int(pow(pull, 1 / 0.55) * CGFloat(count))
+        if ticks > easterEggTicksPlayed {
+            SettingsHaptics.easterEggCharging(level: CGFloat(ticks) / CGFloat(count))
+        }
+        // Backing off un-plays ticks, so pulling out again replays them.
+        easterEggTicksPlayed = ticks
+    }
+
+    private func releaseEasterEgg(from edge: HorizontalEdge) {
+        // Ends the interaction outright: further events from this same
+        // swipe are swallowed but ignored until the fingers lift.
+        isInteracting = false
+        easterEggTicksPlayed = 0
+        hapticLandingTab = nil
+        lastEasterEggEdge = edge
+        easterEggReleases += 1
+        SettingsHaptics.easterEggReleased()
+        // Snaps back hard, as if the band was let go of.
+        animate(to: 0, velocity: offset > 0 ? -1400 : 1400, spring: SettingsMetrics.pageSettleSpring)
     }
 
     // MARK: - Private helpers
@@ -640,6 +737,36 @@ enum SettingsHaptics {
         performer.perform(.levelChange, performanceTime: .now)
         DispatchQueue.main.asyncAfter(deadline: .now() + secondPulseDelay) {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+        }
+    }
+
+    /// One tick of the easter egg's wind-up; `level` 0…1 is how close to
+    /// release. Steps up through all three patterns as it climbs, and
+    /// doubles up near the top so the last stretch feels like it's straining.
+    static func easterEggCharging(level: CGFloat) {
+        let performer = NSHapticFeedbackManager.defaultPerformer
+        switch level {
+        case ..<0.35:
+            performer.perform(.alignment, performanceTime: .now)
+        case ..<0.65:
+            performer.perform(.generic, performanceTime: .now)
+        case ..<0.85:
+            performer.perform(.levelChange, performanceTime: .now)
+        default:
+            pageChanged()
+        }
+    }
+
+    /// The release: a rapid rattle of the firmest pattern, felt as one big
+    /// "pop" — the strongest thing the trackpad can do.
+    static func easterEggReleased() {
+        for (index, delay) in [0, 0.025, 0.05, 0.08, 0.12].enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                NSHapticFeedbackManager.defaultPerformer.perform(
+                    index.isMultiple(of: 2) ? .levelChange : .generic,
+                    performanceTime: .now
+                )
+            }
         }
     }
 }

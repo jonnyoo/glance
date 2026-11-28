@@ -41,6 +41,15 @@ enum SettingsMetrics {
         light: NSColor(red: 0xFF / 255, green: 0xFF / 255, blue: 0xFF / 255, alpha: 0)
     )
 
+    /// Window background transparency: how much of the `.sidebar`
+    /// material's own frosted tint to keep, while its blur stays untouched.
+    /// 1 is the system's stock look; lower lets more of the desktop's
+    /// colour through. Light mode reacts more strongly, so it gets its own,
+    /// higher value. Only applies while the window is active — inactive,
+    /// macOS swaps in an opaque fill and that look is left alone.
+    static let windowMaterialTintOpacityDark: Float = 0.9
+    static let windowMaterialTintOpacityLight: Float = 0.99
+
     // MARK: - Tab bar
     //
     // Floating pill pinned to the bottom edge, above the scrolling page. Same
@@ -100,6 +109,20 @@ enum SettingsMetrics {
     static let tabBarOverscrollStretch: CGFloat = 30
     /// A touch of vertical squash as it stretches, so it reads as elastic.
     static let tabBarOverscrollSquash: CGFloat = 0.06
+    // MARK: - Easter egg (see SettingsEasterEgg)
+
+    /// Finger travel past General or the last tab, as a fraction of the window width, that
+    /// releases the easter egg — well beyond a normal rubber-band tug.
+    static let easterEggPullDistance: CGFloat = 1.2
+    /// How wound-up (0…1, by the on-screen rubber band) before the glance
+    /// mark starts to peek in, so an ordinary overscroll never shows it.
+    /// 0.45 is roughly the first third of the finger's pull.
+    static let easterEggPeekStart: CGFloat = 0.45
+    /// Haptic ticks played while winding up to the release.
+    static let easterEggHapticTicks = 16
+    /// Icons spat out per release.
+    static let easterEggIconCount = 28
+
     /// How far a tab's label slides toward its icon as it collapses away
     /// (or unfurls back out), in points.
     static let tabLabelRevealOffset: CGFloat = 10
@@ -107,7 +130,7 @@ enum SettingsMetrics {
     static let tabLabelRevealBlur: CGFloat = 4
 
     /// Extra scroll room below a page's last row so it can clear the tab bar.
-    static let pageBottomInset: CGFloat = tabBarHeight + tabBarBottomInset + 16
+    static let pageBottomInset: CGFloat = tabBarHeight + tabBarBottomInset + 36
 
     // The bottom edge's twin of the header fade (see ScrollEdgeEffect).
 
@@ -116,7 +139,7 @@ enum SettingsMetrics {
     /// Distance up from the bottom edge where content is fully opaque again:
     /// a little above the tab bar's top edge, and below `pageBottomInset`, so
     /// the last row of a fully scrolled page is never faded.
-    static let footerFadeHeight: CGFloat = tabBarHeight + tabBarBottomInset + 12
+    static let footerFadeHeight: CGFloat = tabBarHeight + tabBarBottomInset + 32
     /// Blur on a row whose center has reached the window's bottom edge.
     static let footerScrollBlurRadius: CGFloat = headerScrollBlurRadius
 

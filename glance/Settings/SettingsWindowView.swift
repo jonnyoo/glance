@@ -106,6 +106,9 @@ struct SettingsWindowView: View {
             )
             .padding(.bottom, SettingsMetrics.tabBarBottomInset)
         }
+        // Topmost, so the spat-out icons fly over everything — see
+        // SettingsEasterEgg. Never hit-testable.
+        .overlay { SettingsEasterEggLayer(pager: pager) }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onPreferenceChange(HeaderTrailingActionKey.self) { headerTrailingAction = $0 }
     }
