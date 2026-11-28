@@ -9,7 +9,7 @@
 import SwiftUI
 
 enum SettingsMetrics {
-    static let windowSize = CGSize(width: 500, height: 620)
+    static let windowSize = CGSize(width: 470, height: 620)
     /// No `outerCornerRadius` token — the window's outer corner is AppKit's
     /// own native mask (see WindowConfiguringView), not a hardcoded clip.
     ///
@@ -21,9 +21,17 @@ enum SettingsMetrics {
     static let headerButtonHeight: CGFloat = 30
     static let headerButtonFont = Font.system(size: 13, weight: .medium)
 
-    /// Taller than `headerHeight` so the blur has room to fade all the way
-    /// to nothing before the first row, rather than getting cut off mid-fade.
-    static let headerBlurHeight: CGFloat = headerHeight + 28
+    // Rows scrolling under the header (and, below, the tab bar) dissolve
+    // and soften, the same way a page does mid-swipe — see ScrollEdgeEffect.
+
+    /// Band at the very top where page content is fully faded out.
+    static let headerFadeClearHeight: CGFloat = 0
+    /// Where the fade ends and content is fully opaque again. Kept at
+    /// `headerHeight`, just above where the first row rests (`headerHeight + 4`),
+    /// so an unscrolled page is never faded.
+    static let headerFadeHeight: CGFloat = headerHeight
+    /// Blur on a row whose center has reached the window's top edge.
+    static let headerScrollBlurRadius: CGFloat = 10
 
     /// Tint over `VisualEffectView`'s `.sidebar` material, which spans the
     /// whole window. Clear in both appearances — the material alone is the
@@ -66,7 +74,32 @@ enum SettingsMetrics {
         dark: NSColor(white: 1, alpha: 0.12),
         light: NSColor(white: 0, alpha: 0.06)
     )
-    static let tabSelectionAnimation = Animation.spring(response: 0.35, dampingFraction: 0.82)
+    // MARK: - Page swipe transition (see SettingsPager)
+
+    /// How far the incoming page starts tucked beneath the outgoing page's
+    /// edge; it shrinks to nothing as the swipe completes.
+    static let pageSwipeOverlap: CGFloat = 64
+    /// Feathered width on the incoming page's facing edge at the start of a swipe.
+    static let pageSwipeIncomingFade: CGFloat = 160
+    /// Blur on the incoming page at the start of a swipe; clears as it lands.
+    static let pageSwipeIncomingBlur: CGFloat = 8
+    /// Settling after the fingers lift — carries the swipe's velocity.
+    static let pageSettleSpring = PagerSpring(response: 0.42, dampingRatio: 0.9)
+    /// Tab bar clicks, which start from rest and cover any distance.
+    static let pageTapSpring = PagerSpring(response: 0.4, dampingRatio: 0.86)
+    /// Overscroll past the first/last tab, per unit of `edgeOverscroll` (the
+    /// rubber-banded page offset as a fraction of the window width, which
+    /// tops out around 0.35): the pill stretches out toward the missing tab,
+    /// and the whole bar leans and stretches the same way.
+    /// Keep below `tabBarOverscrollStretch`: the outer capsule must always
+    /// grow more than the pill, or the pill eats through the bar's edge
+    /// padding and pokes out of it.
+    static let tabBarOverscrollPillStretch: CGFloat = 22
+    static let tabBarOverscrollShift: CGFloat = 26
+    /// Points the outer capsule grows toward the missing tab, per unit.
+    static let tabBarOverscrollStretch: CGFloat = 30
+    /// A touch of vertical squash as it stretches, so it reads as elastic.
+    static let tabBarOverscrollSquash: CGFloat = 0.06
     /// How far a tab's label slides toward its icon as it collapses away
     /// (or unfurls back out), in points.
     static let tabLabelRevealOffset: CGFloat = 10
@@ -75,6 +108,17 @@ enum SettingsMetrics {
 
     /// Extra scroll room below a page's last row so it can clear the tab bar.
     static let pageBottomInset: CGFloat = tabBarHeight + tabBarBottomInset + 16
+
+    // The bottom edge's twin of the header fade (see ScrollEdgeEffect).
+
+    /// Band at the very bottom where page content is fully faded out.
+    static let footerFadeClearHeight: CGFloat = 0
+    /// Distance up from the bottom edge where content is fully opaque again:
+    /// a little above the tab bar's top edge, and below `pageBottomInset`, so
+    /// the last row of a fully scrolled page is never faded.
+    static let footerFadeHeight: CGFloat = tabBarHeight + tabBarBottomInset + 12
+    /// Blur on a row whose center has reached the window's bottom edge.
+    static let footerScrollBlurRadius: CGFloat = headerScrollBlurRadius
 
     /// Light-mode values match the exact resolved alpha AppKit's own
     /// `NSColor.labelColor`/`.secondaryLabelColor` use (`black @ 0.85`/`0.50`),

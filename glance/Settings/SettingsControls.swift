@@ -107,6 +107,7 @@ struct SettingsRowContent<Trailing: View>: View {
         // grow the row taller instead of getting clipped.
         .frame(minHeight: SettingsMetrics.rowHeight)
         .padding(.vertical, subtitle == nil ? 0 : 10)
+        .scrollEdgeBlur()
     }
 }
 
@@ -568,6 +569,7 @@ struct SettingsCaption: View {
             .font(.system(size: 12))
             .foregroundStyle(SettingsMetrics.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
+            .scrollEdgeBlur()
     }
 }
 
@@ -582,6 +584,7 @@ struct SettingsSectionTitle: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, SettingsMetrics.sectionTitleHorizontalInset)
             .padding(.top, SettingsMetrics.sectionTitleVerticalPadding)
+            .scrollEdgeBlur()
     }
 }
 
@@ -597,6 +600,7 @@ struct SettingsOptionRow<Content: View>: View {
         }
         .padding(.horizontal, SettingsMetrics.rowHorizontalInset)
         .padding(.vertical, SettingsMetrics.optionCardVerticalPadding)
+        .scrollEdgeBlur()
     }
 }
 
@@ -657,6 +661,7 @@ struct SettingsLabeledOptionRow<Content: View>: View {
         }
         .padding(.horizontal, SettingsMetrics.rowHorizontalInset)
         .padding(.vertical, SettingsMetrics.optionCardVerticalPadding)
+        .scrollEdgeBlur()
     }
 }
 
