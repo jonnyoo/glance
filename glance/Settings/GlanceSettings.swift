@@ -9,41 +9,6 @@
 import Foundation
 import Observation
 
-/// How long the Touch-ID-unlocked session may sit idle before it re-locks.
-enum AutoLockInterval: Int, CaseIterable, Identifiable {
-    case sevenDays = 7
-    case fourteenDays = 14
-    case thirtyDays = 30
-    case never = 0
-
-    var id: Int { rawValue }
-
-    var title: String {
-        switch self {
-        case .never: return "Never"
-        case .sevenDays: return "7 days"
-        case .fourteenDays: return "14 days"
-        case .thirtyDays: return "30 days"
-        }
-    }
-
-    /// `nil` means the session stays open until the app exits or the user
-    /// explicitly locks it; the session key itself is never persisted in memory.
-    var duration: TimeInterval? {
-        self == .never ? nil : TimeInterval(rawValue) * 24 * 60 * 60
-    }
-
-    /// Position in `allCases`, used to drive the discrete 4-stop slider.
-    var sliderIndex: Double {
-        Double(Self.allCases.firstIndex(of: self) ?? 0)
-    }
-
-    static func from(sliderIndex: Double) -> AutoLockInterval {
-        let clamped = Int(sliderIndex.rounded())
-        return allCases.indices.contains(clamped) ? allCases[clamped] : .thirtyDays
-    }
-}
-
 /// Unlock success/failure animation style shown in the notch overlay.
 enum UnlockAnimationStyle: String, CaseIterable, Identifiable {
     case none
@@ -120,7 +85,6 @@ final class GlanceSettings {
         static let showsInMenuBar = "GlanceSettings.showsInMenuBar"
         static let preferredDisplayID = "GlanceSettings.preferredDisplayID"
         static let preferredDisplayName = "GlanceSettings.preferredDisplayName"
-        static let autoLockIntervalDays = "GlanceSettings.autoLockIntervalDays"
         static let defaultCameraID = "GlanceSettings.defaultCameraID"
         static let builtInDisplayCameraID = "GlanceSettings.builtInDisplayCameraID"
         static let externalDisplayCameraID = "GlanceSettings.externalDisplayCameraID"
@@ -252,11 +216,6 @@ final class GlanceSettings {
     var preferredDisplayName: String? {
         didSet { defaults.set(preferredDisplayName, forKey: Key.preferredDisplayName) }
     }
-    /// Enforced by `SessionAutoLocker`, not here — this is only the stored
-    /// preference.
-    var autoLockInterval: AutoLockInterval {
-        didSet { defaults.set(autoLockInterval.rawValue, forKey: Key.autoLockIntervalDays) }
-    }
     /// Device `uniqueID`s, not device objects — devices can disconnect/
     /// reconnect between launches, but their unique ID is stable.
     var defaultCameraID: String? {
@@ -349,9 +308,6 @@ final class GlanceSettings {
         preferredDisplayID = defaults.string(forKey: Key.preferredDisplayID)
         preferredDisplayName = defaults.string(forKey: Key.preferredDisplayName)
 
-        // Defaults to 30 days
-        autoLockInterval = (defaults.object(forKey: Key.autoLockIntervalDays) as? Int)
-            .flatMap(AutoLockInterval.init(rawValue:)) ?? .thirtyDays
         defaultCameraID = defaults.string(forKey: Key.defaultCameraID)
         builtInDisplayCameraID = defaults.string(forKey: Key.builtInDisplayCameraID)
         externalDisplayCameraID = defaults.string(forKey: Key.externalDisplayCameraID)

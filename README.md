@@ -53,29 +53,30 @@ Open the `.dmg` file and drag Glance to `/Applications`, then open it.
 | Permission | Why |
 |---|---|
 | **Camera** | To see your face. Frames are processed in memory and never written to disk. |
-| **Accessibility** | To type your password into the lock screen. |
-| **Touch ID** | Gates the key that encrypts your face data and password. |
+| **Accessibility** | To detect active `sudo`/system password prompts and type your password into the lock screen, terminal `sudo`, or macOS authorization dialogs. |
 
 ## How it works
 
 1. Launch the app and follow the onboarding to enroll your face. Glance guides you through capturing your face, turning your head in nine
    directions. Each frame becomes a 512-number *embedding* — a mathematical fingerprint — and the
    image is thrown away.
-2. Enter your Mac password once, encrypted behind Touch ID.
-3. When your Mac locks or wakes from sleep, the animation appears in the notch and starts searching for a face.
+2. Enter your Mac password once, encrypted with AES-GCM under a 256-bit key stored in your macOS Keychain.
+3. When your Mac locks or wakes from sleep — or when `sudo` in a terminal or a macOS system password dialog asks for your password — the animation appears in the notch and starts searching for a face.
 4. If it's you — and the liveness checks agree you're a real person — Glance types the
-   password and you're in.
+   password and continues automatically.
 
 ## Features
 
 | Feature | Description |
 |---|---|
 | **Face unlock** | Triggers on wake, on lock, or on pressing space at the lock screen. Pick any combination. |
+| **Terminal `sudo` unlock** | Auto-detects foreground `sudo` password prompts in Terminal.app, VS Code, Cursor, Zed, and other terminals, scans your face, and continues without leaving your keyboard. |
+| **System & app dialogs** | Auto-detects macOS authorization and keychain dialogs (`SecurityAgent`, `coreautha`, System Settings, Installer, Keychain Access) while excluding web browser login forms. |
+| **Always-ready** | No Touch ID session lock or idle timeout — Face Unlock stays active across launches and reboots. |
 | **Multiple identities** | Enroll several people, or several versions of yourself — with glasses, a beard, different lighting. Toggle any of them off without deleting. |
 | **Liveness checks** | Watches for the motion and reflections that separate a real face from a photo. *Light* or *Heavy* strictness, or off. |
 | **Notch UI** | A closed pill that expands into a scan animation with success and failure states. Hover to retry — or turn animations off entirely and Glance stays invisible. |
 | **Camera & display** | Choose which camera to use, including different cameras for the built-in display vs. an external monitor. |
-| **Auto-locking sessions** | The Touch ID session re-locks itself after an idle period you choose, so an unattended Mac doesn't stay authorized forever. |
 | **Trackpad haptics** | Hovering over the notch will trigger haptics |
 | **Notchless Mac support** | Macs without a notch will be replaced with a pill-shape, dynamic island style design. |
 | **Your data, your call** | Edit or delete your enrolment or stored password at any time. The encrypted files are removed immediately. |
@@ -94,21 +95,18 @@ Embeddings are stored locally and encrypted with **AES-GCM**.
 
 ### Credentials
 
-Your Mac password is stored as encrypted data and is never written to disk in plaintext. The encryption key is a **256-bit AES key stored in the macOS Keychain**, protected by `userPresence` — requiring Touch ID or your device password.
-
-The key is only held in memory while an authorized Glance session is active.
+Your Mac password is stored as encrypted data and is never written to disk in plaintext. The encryption key is a **256-bit AES key stored in the macOS Keychain** (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`), loaded on demand so Face Unlock works immediately across launches and reboots.
 
 ### Unlock pipeline
 
 Glance won't type your password simply because a face matches. An unlock requires all of the following:
 
-1. A valid Glance session is authorized.
-2. The Mac is actually at the lock screen.
-3. An enabled identity matches above the configured similarity threshold.
-4. Liveness checks accept the detected face.
-5. Accessibility permission is available to enter the password.
+1. Either the Mac is actually at the lock screen, or an active `sudo` / system password dialog (`SecurityAgent`, `coreautha`, System Settings, etc.) is verified in the foreground (browser webpage password inputs are excluded).
+2. An enabled identity matches above the configured similarity threshold.
+3. Liveness checks accept the detected face.
+4. Accessibility permission is available to focus and enter the password.
 
-Face recognition and liveness detection run independently and must both succeed before the password is entered. 
+Face recognition and liveness detection run independently and must both succeed before the password is entered, and unlocked-screen scans abort immediately if the prompt is dismissed or loses focus. 
 
 ### Local by design
 

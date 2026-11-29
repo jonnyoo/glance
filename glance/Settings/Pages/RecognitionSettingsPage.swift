@@ -7,54 +7,9 @@ import SwiftUI
 
 struct RecognitionSettingsPage: View {
     @Bindable var coordinator: FaceUnlockCoordinator
-    @Bindable var pocController: POCController
     @Bindable private var settings = GlanceSettings.shared
 
-    @State private var isUnlocking = false
-    @State private var sessionError: String?
-
-    /// Read from `POCController`, not a local copy — same reasoning as
-    /// `PasswordSettingsPage`.
-    private var isSessionUnlocked: Bool { pocController.isSessionUnlocked }
-
     var body: some View {
-        ZStack(alignment: .top) {
-            lockedState
-                .opacity(isSessionUnlocked ? 0 : 1)
-                .allowsHitTesting(!isSessionUnlocked)
-                .accessibilityHidden(isSessionUnlocked)
-
-            unlockedState
-                .opacity(isSessionUnlocked ? 1 : 0)
-                .allowsHitTesting(isSessionUnlocked)
-                .accessibilityHidden(!isSessionUnlocked)
-        }
-        .animation(SettingsMetrics.stateTransitionAnimation, value: isSessionUnlocked)
-        .onAppear { pocController.refreshCredentialStatus() }
-        // Password/name/enrollment flows run in the notch, outside this
-        // window, so nothing else prompts a re-check once one closes.
-        .onChange(of: NotchOverlayController.shared.phase) { _, newPhase in
-            guard newPhase == .closed else { return }
-            pocController.refreshCredentialStatus()
-        }
-    }
-
-    // MARK: - Locked
-
-    private var lockedState: some View {
-        SettingsEmptyStateView(
-            icon: "lock.fill",
-            message: "Session locked",
-            buttonTitle: isUnlocking ? "Authenticating…" : "Unlock session",
-            isButtonEnabled: !isUnlocking,
-            caption: sessionError,
-            action: unlock
-        )
-    }
-
-    // MARK: - Unlocked
-
-    private var unlockedState: some View {
         VStack(alignment: .leading, spacing: 20) {
             SettingsGroup {
                 SettingsOptionSliderRowContent(
@@ -121,18 +76,6 @@ struct RecognitionSettingsPage: View {
             set: { settings.minimumFaceWidth = DetectionDistanceLevel.from(sliderIndex: $0).minimumFaceWidth }
         )
     }
-
-    // MARK: - Actions
-
-    private func unlock() {
-        isUnlocking = true
-        sessionError = nil
-        Task {
-            await pocController.unlockSession()
-            sessionError = pocController.sessionError
-            isUnlocking = false
-        }
-    }
 }
 
 /// The three selectable points on the "Match confidence" slider — named
@@ -156,7 +99,6 @@ private enum MatchConfidenceLevel: Int, CaseIterable {
         }
     }
 
-    /// Position in `allCases` — same role as `AutoLockInterval.sliderIndex`.
     var sliderIndex: Double {
         Double(Self.allCases.firstIndex(of: self) ?? 0)
     }

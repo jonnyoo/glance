@@ -45,16 +45,14 @@ struct glanceApp: App {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    /// Owns the long-lived controllers so every Settings page and the menu bar's session row share the same instances instead of
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Owns the long-lived controllers so every Settings page shares the same instances instead of
     /// each spinning up its own camera/lock-monitor (see AppEnvironment.swift). Lives here rather than as `@State` because
     /// `@NSApplicationDelegateAdaptor` constructs this delegate before the scene body runs, so it's always safe to read.
     let environment = AppEnvironment()
 
     /// Kept alive for the app's lifetime — a local variable would vanish (and the icon with it) once `applicationDidFinishLaunching` returns.
     private var statusItem: NSStatusItem?
-    /// Held so `menuNeedsUpdate` can refresh this row in place rather than rebuilding the whole menu.
-    private var sessionMenuItem: NSMenuItem?
     /// Bridges SwiftUI's `openWindow(\.settings)` action in from `glanceApp.body`, since this plain `NSObject` has no
     /// `@Environment` of its own. Bound from the scene body (not `onAppear`) so it's ready before Settings has ever shown —
     /// `NSApp.windows` stops containing the window once fully closed, so only `openWindow(id:)` can reliably re-create it.
@@ -112,7 +110,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else if let statusItem {
             NSStatusBar.system.removeStatusItem(statusItem)
             self.statusItem = nil
-            sessionMenuItem = nil
         }
     }
 
@@ -131,13 +128,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.button?.image = icon
 
         let menu = NSMenu()
-        // Refreshes `sessionMenuItem` right before the menu displays — see `menuNeedsUpdate` below.
-        menu.delegate = self
-
-        let sessionItem = NSMenuItem(title: "", action: #selector(toggleSession), keyEquivalent: "")
-        sessionItem.target = self
-        menu.addItem(sessionItem)
-        sessionMenuItem = sessionItem
 
         let settingsItem = NSMenuItem(title: "Settings", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settingsItem.target = self
@@ -150,8 +140,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         item.menu = menu
         statusItem = item
-
-        updateSessionMenuItem()
     }
 
     /// First-run gate: onboarding lives entirely in the notch, so this stays accessory. Called once at launch if onboarding
@@ -200,34 +188,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let stillOpen = NSApp.windows.contains { $0 !== closingWindow && $0.canBecomeMain && $0.isVisible }
         guard !stillOpen else { return }
         NSApp.setActivationPolicy(.accessory)
-    }
-
-    /// Fires right before the menu opens — simpler than keeping an `NSMenuItem` reactively bound to `isSessionUnlocked`.
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        updateSessionMenuItem()
-    }
-
-    private func updateSessionMenuItem() {
-        guard let sessionMenuItem else { return }
-        let isUnlocked = environment.pocController.isSessionUnlocked
-        sessionMenuItem.title = isUnlocked ? "Session Unlocked" : "Session Locked"
-        sessionMenuItem.image = NSImage(
-            systemSymbolName: isUnlocked ? "lock.open.fill" : "lock.fill",
-            accessibilityDescription: nil
-        )
-    }
-
-    /// Locking is immediate; unlocking prompts Touch ID, so this can't be a plain synchronous action for that branch.
-    @objc private func toggleSession() {
-        guard !isBlockedByPostUpdateNotice else {
-            presentPostUpdateSecurityNotice()
-            return
-        }
-        if environment.pocController.isSessionUnlocked {
-            environment.pocController.lockSession()
-        } else {
-            Task { await environment.pocController.unlockSession() }
-        }
     }
 
     /// Keeps the process alive after the window closes so it can still react to the screen locking (e.g. for face unlock).

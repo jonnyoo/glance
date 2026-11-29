@@ -3,7 +3,7 @@
 //  glance
 //
 //  Orchestration for credential storage: wires SecureCredentialManager to
-//  KeystrokeInjector and exposes session/password status for Settings.
+//  KeystrokeInjector and exposes password status for Settings.
 //
 
 import Foundation
@@ -15,8 +15,6 @@ final class POCController {
     var accessibilityGranted: Bool = KeystrokeInjector.isAccessibilityTrusted()
 
     var hasStoredPassword: Bool = SecureCredentialManager.hasStoredPassword()
-    var isSessionUnlocked: Bool = SecureCredentialManager.isSessionUnlocked
-    var sessionError: String? = nil
 
     /// Bound to the setup SecureField. Cleared immediately after a successful save.
     var passwordInput: String = ""
@@ -33,32 +31,11 @@ final class POCController {
 
     func refreshCredentialStatus() {
         hasStoredPassword = SecureCredentialManager.hasStoredPassword()
-        isSessionUnlocked = SecureCredentialManager.isSessionUnlocked
-    }
-
-    // MARK: - Session (Touch ID gate)
-
-    /// Must succeed before `savePassword()` or `injectStoredPassword()` will do anything.
-    func unlockSession() async {
-        sessionError = nil
-        do {
-            try await SecureCredentialManager.unlockSession(reason: "Authenticate to set up or use glance")
-            isSessionUnlocked = true
-        } catch {
-            isSessionUnlocked = false
-            sessionError = error.localizedDescription
-        }
-    }
-
-    func lockSession() {
-        SecureCredentialManager.lockSession()
-        isSessionUnlocked = false
     }
 
     // MARK: - Setup flow
 
-    /// Encrypts and stores `passwordInput`. Requires the session to already
-    /// be unlocked (Touch ID happens in `unlockSession()`, not here).
+    /// Encrypts and stores `passwordInput`.
     func savePassword() async {
         guard !passwordInput.isEmpty else {
             statusMessage = "Enter a password first."
@@ -93,10 +70,6 @@ final class POCController {
             statusMessage = "Accessibility not granted — open System Settings and enable glance."
             return
         }
-        guard SecureCredentialManager.isSessionUnlocked else {
-            statusMessage = "Session locked — authenticate with Touch ID first."
-            return
-        }
 
         if requireAuthoritativeLock {
             guard LockMonitor.isScreenActuallyLocked() else {
@@ -125,10 +98,6 @@ final class POCController {
     func injectStoredPassword(for prompt: ActivePasswordPrompt) async -> Bool {
         guard KeystrokeInjector.isAccessibilityTrusted() else {
             statusMessage = "Accessibility not granted — open System Settings and enable glance."
-            return false
-        }
-        guard SecureCredentialManager.isSessionUnlocked else {
-            statusMessage = "Session locked — authenticate with Touch ID first."
             return false
         }
         guard !LockMonitor.isScreenActuallyLocked() else {

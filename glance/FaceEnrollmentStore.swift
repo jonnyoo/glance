@@ -108,11 +108,9 @@ final class FaceEnrollmentStore {
     static let shared = FaceEnrollmentStore()
 
     private(set) var identities: [FaceIdentity] = []
-    /// True until a successful load — distinguishes "nothing enrolled yet" from "locked, needs Touch ID."
-    private(set) var isLocked = true
 
-    /// Non-nil when unlocked but the encrypted store still couldn't be read (decrypt/decode failure, not a missing key) —
-    /// unlike `isLocked`, unlocking again won't fix this.
+    /// Non-nil when the encrypted store couldn't be read (decrypt/decode failure, or missing key) —
+    /// `persist()` refuses to overwrite an unreadable store with an empty array.
     private(set) var loadFailure: String?
 
     /// False until a load succeeds. Guards `persist()` so an unreadable store is never overwritten by an empty array.
@@ -124,27 +122,11 @@ final class FaceEnrollmentStore {
     }
 
     private init() {
-        reloadIfUnlocked()
-        // Reload whenever the session key changes, regardless of call site, so this store can't go stale
-        // relative to whichever UI changed the session.
-        NotificationCenter.default.addObserver(
-            forName: .secureCredentialSessionDidChange,
-            object: nil,
-            queue: nil
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.reloadIfUnlocked()
-            }
-        }
+        reload()
     }
 
-    /// Re-attempts loading from encrypted storage. A no-op (leaves
-    /// `isLocked = true`) if the session isn't unlocked yet.
-    func reloadIfUnlocked() {
-        guard SecureCredentialManager.isSessionUnlocked else {
-            isLocked = true
-            return
-        }
+    /// Re-attempts loading from encrypted storage.
+    func reload() {
         do {
             identities = try SecureFaceStore.load()
             hasLoadedSuccessfully = true
@@ -155,7 +137,6 @@ final class FaceEnrollmentStore {
             identities = []
             loadFailure = error.localizedDescription
         }
-        isLocked = false
     }
 
     /// Adds one captured sample to `name`'s identity (creating it if new). Existing samples from a different embedder

@@ -250,9 +250,8 @@ final class OnboardingController {
     /// `identities.first`: "redo" replaces it in place, or enrolls someone new.
     static func startEnrollmentOnly() {
         Task { @MainActor in
-            guard await unlockForEnrollment(reason: "Authenticate to re-enroll your face") else { return }
             let store = FaceEnrollmentStore.shared
-            store.reloadIfUnlocked()
+            store.reload()
             let existing = store.identities.first
             present(
                 target: existing.map { .replacing($0.id) } ?? .newIdentity,
@@ -265,8 +264,7 @@ final class OnboardingController {
     /// alongside whoever is already enrolled; name starts empty rather than `defaultName`.
     static func startAddIdentity() {
         Task { @MainActor in
-            guard await unlockForEnrollment(reason: "Authenticate to enroll another face") else { return }
-            FaceEnrollmentStore.shared.reloadIfUnlocked()
+            FaceEnrollmentStore.shared.reload()
             present(target: .newIdentity, prefillName: "")
         }
     }
@@ -275,21 +273,8 @@ final class OnboardingController {
     /// samples wholesale, keeping its id and enrollment date.
     static func startRecapture(of identity: FaceIdentity) {
         Task { @MainActor in
-            guard await unlockForEnrollment(reason: "Authenticate to re-enroll this face") else { return }
-            FaceEnrollmentStore.shared.reloadIfUnlocked()
+            FaceEnrollmentStore.shared.reload()
             present(target: .replacing(identity.id), prefillName: identity.name)
-        }
-    }
-
-    /// Enrollment-only flows persist as soon as naming is confirmed, so Touch ID has to
-    /// happen up front — there's no later password step to unlock the session.
-    private static func unlockForEnrollment(reason: String) async -> Bool {
-        guard !SecureCredentialManager.isSessionUnlocked else { return true }
-        do {
-            try await SecureCredentialManager.unlockSession(reason: reason)
-            return true
-        } catch {
-            return false
         }
     }
 
@@ -1017,13 +1002,10 @@ final class OnboardingController {
             return
         }
 
-        store.reloadIfUnlocked()
+        store.reload()
         do {
             try commitEnrollment(name: trimmed)
         } catch {
-            // Realistically a session that lapsed between the entry point's Touch ID
-            // prompt and now. Stay on this step rather than showing "You're all set"
-            // over a save that didn't happen.
             nameError = error.localizedDescription
             return
         }
@@ -1032,9 +1014,7 @@ final class OnboardingController {
         scheduleCompletionDismiss()
     }
 
-    /// The single place guided-enrollment samples are persisted. Requires an
-    /// unlocked session; in the full setup flow that only exists once
-    /// `finish(password:)` has called `SecureCredentialManager.unlockSession`.
+    /// The single place guided-enrollment samples are persisted.
     private func commitEnrollment(name: String) throws {
         let samples = collectedSamples.map {
             FaceSample(embedding: $0.embedding, pose: $0.pose.name, capturedAt: $0.capturedAt, quality: $0.quality)
@@ -1070,11 +1050,7 @@ final class OnboardingController {
         defer { isSavingPassword = false }
 
         do {
-            try await SecureCredentialManager.unlockSession(reason: "Set up Glance")
-
-            // Only now that the session key exists can samples be encrypted and saved.
-            // Empty in the password-only flow, which shares this method.
-            store.reloadIfUnlocked()
+            store.reload()
             if !collectedSamples.isEmpty {
                 let name = pendingName.trimmingCharacters(in: .whitespacesAndNewlines)
                 // The naming step couldn't run this check while the store was locked.

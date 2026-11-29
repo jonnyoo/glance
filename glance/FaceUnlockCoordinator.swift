@@ -135,10 +135,6 @@ final class FaceUnlockCoordinator {
         // A pinned display that isn't connected bails entirely rather than showing up elsewhere; "Main display" (nil) always resolves.
         guard NotchGeometry.preferredScreen() != nil else { return }
 
-        guard SecureCredentialManager.isSessionUnlocked else {
-            statusMessage = "Face unlock is on, but the session is locked — authenticate once from Password settings first."
-            return
-        }
         guard SecureCredentialManager.hasStoredPassword() else {
             statusMessage = "Face unlock is on, but no password is stored yet."
             return
@@ -219,7 +215,6 @@ final class FaceUnlockCoordinator {
               isEnabled,
               NotchOverlayController.shared.phase != .onboarding,
               NotchGeometry.preferredScreen() != nil,
-              SecureCredentialManager.isSessionUnlocked,
               SecureCredentialManager.hasStoredPassword()
         else { return }
 
@@ -371,7 +366,6 @@ final class FaceUnlockCoordinator {
               GlanceSettings.shared.unlockTriggers.contains(.onSpace),
               LockMonitor.isScreenActuallyLocked(),
               NotchGeometry.preferredScreen() != nil,
-              SecureCredentialManager.isSessionUnlocked,
               SecureCredentialManager.hasStoredPassword()
         else { return }
 

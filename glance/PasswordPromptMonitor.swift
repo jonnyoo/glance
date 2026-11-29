@@ -104,7 +104,6 @@ final class PasswordPromptMonitor {
     private func runDetectionPass() {
         guard !isDetecting else { return }
         guard !LockMonitor.isScreenActuallyLocked(),
-              SecureCredentialManager.isSessionUnlocked,
               SecureCredentialManager.hasStoredPassword(),
               KeystrokeInjector.isAccessibilityTrusted()
         else {
