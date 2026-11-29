@@ -49,6 +49,8 @@ final class SettingsPagerModel: NSObject {
     // MARK: Interaction state
 
     @ObservationIgnored private(set) var isInteracting = false
+    /// Set while a page's popup is up: no swiping or switching tabs beneath it.
+    @ObservationIgnored var isLocked = false
     /// The finger's unresisted translation, so rubber-banding can be undone
     /// exactly as the finger comes back.
     @ObservationIgnored private var rawOffset: CGFloat = 0
@@ -175,7 +177,7 @@ final class SettingsPagerModel: NSObject {
     // MARK: - Tab bar / programmatic selection
 
     func select(_ tab: SettingsTab) {
-        guard tabs.contains(tab), !isInteracting else { return }
+        guard tabs.contains(tab), !isInteracting, !isLocked else { return }
 
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             reset(to: tab)
@@ -507,6 +509,13 @@ struct SettingsPagerStage<Page: View>: View {
                     .transformPreference(HeaderTrailingActionKey.self) { value in
                         if tab != dominant { value = nil }
                     }
+                    // …and only it may put up a popup (see SettingsPopup).
+                    .transformPreference(SettingsPopupKey.self) { value in
+                        if tab != dominant { value = nil }
+                    }
+                    .transformPreference(SettingsPopupActiveKey.self) { value in
+                        if tab != dominant { value = false }
+                    }
                     .accessibilityHidden(tab != dominant)
             }
         }
@@ -655,6 +664,8 @@ final class PagerGestureView: NSView {
     }
 
     private func handle(_ event: NSEvent) -> NSEvent? {
+        // A popup is up: leave every scroll to whatever's under the pointer.
+        if model.isLocked, axis != .horizontal { return event }
         if !event.momentumPhase.isEmpty {
             return swallowMomentum ? nil : event
         }

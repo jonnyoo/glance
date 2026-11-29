@@ -36,6 +36,8 @@ struct SettingsWindowView: View {
     let environment: AppEnvironment
     @State private var pager = SettingsPagerModel()
     @State private var headerTrailingAction: HeaderAction?
+    /// A page's popup is up (see SettingsPopup): fades the window out behind it.
+    @State private var isPopupShown = false
     @Environment(\.dismissWindow) private var dismissWindow
 
     /// Defense-in-depth, not the primary gate: Settings is `.suppressed` at
@@ -56,6 +58,18 @@ struct SettingsWindowView: View {
             VisualEffectView()
             SettingsMetrics.windowTintColor
             contentPage
+                // Everything — pages, header, tab bar — blurs and fades away
+                // behind a page's popup, leaving it alone on the window's glass.
+                .blur(radius: isPopupShown ? SettingsMetrics.popupBackdropBlur : 0)
+                .opacity(isPopupShown ? SettingsMetrics.popupBackdropOpacity : 1)
+                .allowsHitTesting(!isPopupShown)
+                .overlayPreferenceValue(SettingsPopupKey.self) { popup in
+                    SettingsPopupHost(popup: popup)
+                }
+                .onPreferenceChange(SettingsPopupActiveKey.self) { shown in
+                    pager.isLocked = shown
+                    withAnimation(SettingsMetrics.popupAnimation) { isPopupShown = shown }
+                }
         }
         // No `.clipShape`, manual stroke, or `.shadow` on the outer window —
         // deliberately: the window keeps its native background (see

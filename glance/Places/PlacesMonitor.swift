@@ -183,18 +183,24 @@ final class PlacesMonitor {
         GlanceSettings.shared.trustedNetworks.removeAll { $0.id == network.id }
     }
 
-    func addCurrentLocation(name: String, radius: PlaceRadius) async throws {
+    /// Takes a fix and builds the place from it, without saving — the caller
+    /// saves it with `addLocation(_:)` when it's ready to show the new row.
+    func locateCurrentPlace(name: String, radius: PlaceRadius) async throws -> TrustedLocation {
         let fix = try await freshFix()
         guard fix.horizontalAccuracy <= radius.meters else {
             throw PlacesError.inaccurate(meters: Int(fix.horizontalAccuracy.rounded()))
         }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        GlanceSettings.shared.trustedLocations.append(TrustedLocation(
+        return TrustedLocation(
             name: trimmed.isEmpty ? "Location \(GlanceSettings.shared.trustedLocations.count + 1)" : trimmed,
             latitude: fix.coordinate.latitude,
             longitude: fix.coordinate.longitude,
             radius: radius
-        ))
+        )
+    }
+
+    func addLocation(_ location: TrustedLocation) {
+        GlanceSettings.shared.trustedLocations.append(location)
     }
 
     func removeLocation(_ location: TrustedLocation) {

@@ -109,6 +109,26 @@ enum SettingsMetrics {
     static let tabBarOverscrollStretch: CGFloat = 30
     /// A touch of vertical squash as it stretches, so it reads as elastic.
     static let tabBarOverscrollSquash: CGFloat = 0.06
+
+    // MARK: - Popup (see SettingsPopup)
+
+    /// Scale-up / scale-down of the centred card and its backdrop.
+    static let popupAnimation = Animation.spring(response: 0.36, dampingFraction: 0.84)
+    /// The card grows from this scale as it appears.
+    static let popupInitialScale: CGFloat = 0.88
+    /// Opacity the whole window content (pages, header, tab bar) fades to
+    /// behind the card — 0 leaves just the window's glass.
+    static let popupBackdropOpacity: Double = 0
+    /// Blur the window content picks up as it fades out (and loses as it returns).
+    static let popupBackdropBlur: CGFloat = 12
+    /// Blur the card sharpens from as it scales in (and blurs into as it leaves).
+    static let popupEntranceBlur: CGFloat = 10
+    /// Content width inside the card (before `popupPadding`).
+    static let popupWidth: CGFloat = 270
+    static let popupPadding: CGFloat = 22
+    /// The card uses SettingsRow's fill and border; only the radius is its own.
+    static let popupCornerRadius: CGFloat = 28
+
     // MARK: - Light sweep (see SettingsLightSweep)
 
     /// Overall strength of the rising light ribbons behind Places' "Turn on"
@@ -210,6 +230,15 @@ enum SettingsMetrics {
     static let emptyStateMinHeight: CGFloat = 340
     /// Crossfade between the locked and unlocked states of the Password page.
     static let stateTransitionAnimation = Animation.easeInOut(duration: 0.28)
+    /// A list row being added or removed: it un-blurs and opens up, or
+    /// blurs, fades and closes up (see CollapseTransition). No bounce — an
+    /// overshoot would briefly push the gap past its size.
+    static let rowTransitionAnimation = Animation.smooth(duration: 0.4)
+    /// How blurred the row is while hidden.
+    static let rowTransitionBlur: CGFloat = 8
+    /// After the add-location popup starts closing, how long before the new
+    /// row opens up — so it plays once the page is visible again.
+    static let rowAddAfterPopupDelay: Duration = .milliseconds(220)
 
     /// Taller card used by multi-option pickers (e.g. Unlock Animation).
     static let optionCardVerticalPadding: CGFloat = 14

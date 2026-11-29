@@ -27,6 +27,10 @@ struct TrustedLocation: Codable, Identifiable, Hashable {
 }
 
 enum PlaceRadius: Int, Codable, CaseIterable, Identifiable {
+    /// Tight: needs a fix accurate to 50 m both to save and on every check,
+    /// which Wi-Fi positioning often can't give — expect more pauses.
+    case extraSmall = 50
+    /// The default.
     case small = 100
     case medium = 250
     case large = 500

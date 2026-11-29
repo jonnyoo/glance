@@ -961,9 +961,7 @@ struct VisualEffectView: NSViewRepresentable {
 
     /// `CALayer.filters` is the property that actually reaches this view's
     /// rendered content (confirmed empirically — `.backgroundFilters` moved
-    /// saturation by far less). 1.75/2.5 (light/dark) are the boosts that
-    /// empirically matched a reference app's tinted sidebar against real
-    /// desktop wallpaper — re-measure if the backdrop or material changes.
+    /// saturation by far less).
     private static let lightSaturationFilter: CIFilter = {
         let filter = CIFilter(name: "CIColorControls")!
         filter.setValue(1.55, forKey: "inputSaturation")
