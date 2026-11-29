@@ -16,6 +16,7 @@ import CoreGraphics
 import Darwin
 import Foundation
 import Observation
+import OSLog
 
 nonisolated enum PasswordPromptKind: Equatable, Sendable {
     case terminalSudo(pid: pid_t, ttyPath: String, hostAppPID: pid_t, hostBundleID: String)
@@ -216,6 +217,8 @@ nonisolated enum PasswordPromptDetector {
 // MARK: - Terminal sudo detector
 
 nonisolated enum SudoPromptDetector {
+    private static let log = Logger(subsystem: "com.jonathan.glance", category: "promptmonitor")
+
     private static let dedicatedTerminalBundleIDs: Set<String> = [
         "com.apple.Terminal",
         "com.googlecode.iterm2",
@@ -269,14 +272,17 @@ nonisolated enum SudoPromptDetector {
 
             let isDescendant = isAncestor(pid: frontmostPID, of: pid, byPID: byPID)
             let isTmuxInKnownTerminal = !isDescendant
-                && dedicatedTerminalBundleIDs.contains(frontmostBundleID)
+                && (dedicatedTerminalBundleIDs.contains(frontmostBundleID) || ideBundleIDs.contains(frontmostBundleID))
                 && hasTmuxClient(under: frontmostPID, procs: procs, byPID: byPID)
 
             guard isDescendant || isTmuxInKnownTerminal else { continue }
             guard isFocusedSurfaceSafeForSudo(
                 frontmostPID: frontmostPID,
                 frontmostBundleID: frontmostBundleID
-            ) else { continue }
+            ) else {
+                log.debug("sudo pid=\(pid) tty=\(ttyPath, privacy: .public) skipped: focused surface in \(frontmostBundleID, privacy: .public) is not terminal")
+                continue
+            }
 
             return ActivePasswordPrompt(
                 key: "sudo:\(pid):\(ttyPath)",
@@ -376,25 +382,30 @@ nonisolated enum SudoPromptDetector {
             return true
         }
 
-        // For IDEs (VS Code, Cursor, Zed, Xcode), make sure focus isn't inside a source
-        // editor or single-line Find/Command Palette field.
-        if role == (kAXTextFieldRole as String) {
-            return false
-        }
-
+        // For IDEs (VS Code, Cursor, Zed, Xcode), distinguish the integrated terminal from
+        // source editors and single-line inputs (Command Palette, Find, Search).
         let descriptor = [
             AXHelpers.stringAttribute(focused, kAXDescriptionAttribute),
             AXHelpers.stringAttribute(focused, kAXTitleAttribute),
             AXHelpers.stringAttribute(focused, kAXRoleDescriptionAttribute),
             AXHelpers.stringAttribute(focused, kAXIdentifierAttribute),
+            AXHelpers.stringAttribute(focused, kAXHelpAttribute),
         ]
         .compactMap { $0?.lowercased() }
         .joined(separator: " ")
 
+        // Check for "terminal" before role filtering: VS Code's xterm-helper-textarea sets
+        // `aria-multiline="false"`, which Chromium exposes to macOS Accessibility as `AXTextField`.
         if descriptor.contains("terminal") {
             return true
         }
-        if descriptor.contains("editor") || descriptor.contains("source code") || descriptor.contains("find") || descriptor.contains("search") {
+
+        if role == (kAXTextFieldRole as String) {
+            return false
+        }
+
+        if role == (kAXTextAreaRole as String),
+           descriptor.contains("editor") || descriptor.contains("source code") || descriptor.contains("find") || descriptor.contains("search") {
             return false
         }
         return true
