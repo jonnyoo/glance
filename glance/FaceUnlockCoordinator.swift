@@ -16,6 +16,7 @@ import Observation
 final class FaceUnlockCoordinator {
     private let pocController: POCController
     let lockMonitor = LockMonitor()
+    let promptMonitor = PasswordPromptMonitor()
     let camera = CameraManager()
     let pipeline = FaceRecognitionPipeline()
 
@@ -23,7 +24,12 @@ final class FaceUnlockCoordinator {
     var isEnabled: Bool {
         didSet {
             GlanceSettings.shared.isFaceUnlockEnabled = isEnabled
-            if !isEnabled { disarmOverlay() }
+            if isEnabled {
+                promptMonitor.isMonitoringEnabled = !LockMonitor.isScreenActuallyLocked()
+            } else {
+                promptMonitor.isMonitoringEnabled = false
+                disarmOverlay()
+            }
         }
     }
 
@@ -64,12 +70,20 @@ final class FaceUnlockCoordinator {
     /// Reads the space key on the lock screen for the "On space" trigger; only runs while locked + opted in.
     private let spaceKeyMonitor = SpaceKeyMonitor()
 
+    /// Currently targeted unlocked-screen prompt (sudo or system password dialog), if any.
+    private var activeUnlockedPrompt: ActivePasswordPrompt?
+    /// Tracks prompt keys that already triggered an auto-scan while that prompt remained visible,
+    /// so a failed/dismissed scan never loops automatically on the same prompt.
+    private var handledPromptKeys: Set<String> = []
+
     init(pocController: POCController) {
         self.pocController = pocController
         self.isEnabled = GlanceSettings.shared.isFaceUnlockEnabled
         self.matchThreshold = GlanceSettings.shared.matchThreshold
         spaceKeyMonitor.onSpaceKeyDown = { [weak self] in self?.handleSpaceKeyPress() }
         observeLockAndWakeEvents()
+        observeUnlockedPromptEvents()
+        promptMonitor.isMonitoringEnabled = isEnabled && !LockMonitor.isScreenActuallyLocked()
     }
 
     /// Re-subscribes on every change — `withObservationTracking` only fires once per registration.
@@ -94,9 +108,17 @@ final class FaceUnlockCoordinator {
         guard LockMonitor.isScreenActuallyLocked() else {
             hasArmedForCurrentLock = false
             hasAutoRetriedForCurrentLock = false
-            disarmOverlay()
+            if activeUnlockedPrompt == nil {
+                disarmOverlay()
+            } else {
+                spaceKeyMonitor.stop()
+            }
+            promptMonitor.isMonitoringEnabled = isEnabled
             return
         }
+        promptMonitor.isMonitoringEnabled = false
+        activeUnlockedPrompt = nil
+        handledPromptKeys.removeAll()
         guard !lockMonitor.isSleeping else { return }
 
         // `.wake` (sleep, display sleep, or screensaver stopping) is an explicit "let me back in," so clear the one-shot guard.
@@ -160,10 +182,174 @@ final class FaceUnlockCoordinator {
         scanGeneration &+= 1
         autoRetryTask?.cancel()
         autoRetryTask = nil
+        activeUnlockedPrompt = nil
+        if !isEnabled || LockMonitor.isScreenActuallyLocked() {
+            handledPromptKeys.removeAll()
+        }
         camera.stop()
         NotchOverlayController.shared.disarm()
         // Covers isEnabled being switched off directly, keeping "disarmed" and "not listening for space" in lockstep.
         spaceKeyMonitor.stop()
+    }
+
+    // MARK: - Unlocked prompt monitoring (sudo & system dialogs)
+
+    private func observeUnlockedPromptEvents() {
+        withObservationTracking {
+            _ = promptMonitor.activePrompt
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.observeUnlockedPromptEvents()
+                self?.handleDetectedPromptChange()
+            }
+        }
+    }
+
+    private func handleDetectedPromptChange() {
+        let prompt = promptMonitor.activePrompt
+        guard let prompt else {
+            handledPromptKeys.removeAll()
+            if activeUnlockedPrompt != nil {
+                cancelUnlockedPromptScan()
+            }
+            return
+        }
+
+        guard !LockMonitor.isScreenActuallyLocked(),
+              isEnabled,
+              NotchOverlayController.shared.phase != .onboarding,
+              NotchGeometry.preferredScreen() != nil,
+              SecureCredentialManager.isSessionUnlocked,
+              SecureCredentialManager.hasStoredPassword()
+        else { return }
+
+        guard !handledPromptKeys.contains(prompt.key) else { return }
+        handledPromptKeys.insert(prompt.key)
+        startUnlockedPromptScan(for: prompt)
+    }
+
+    private func cancelUnlockedPromptScan() {
+        scanTask?.cancel()
+        scanTask = nil
+        scanGeneration &+= 1
+        activeUnlockedPrompt = nil
+        camera.stop()
+        if showsUI,
+           NotchOverlayController.shared.phase != .success,
+           NotchOverlayController.shared.phase != .onboarding {
+            Task { await NotchOverlayController.shared.collapse() }
+        }
+    }
+
+    private func startUnlockedPromptScan(for prompt: ActivePasswordPrompt) {
+        activeUnlockedPrompt = prompt
+        scanTask?.cancel()
+        scanGeneration &+= 1
+        let generation = scanGeneration
+        scanTask = Task { [weak self] in
+            await self?.runUnlockedPromptScanCycle(for: prompt, generation: generation)
+        }
+    }
+
+    private func runUnlockedPromptScanCycle(for prompt: ActivePasswordPrompt, generation: Int) async {
+        guard !LockMonitor.isScreenActuallyLocked(), isEnabled else {
+            activeUnlockedPrompt = nil
+            return
+        }
+
+        let initiallyValid = await Task.detached(priority: .userInitiated) {
+            PasswordPromptMonitor.isPromptStillValid(prompt)
+        }.value
+        guard initiallyValid, generation == scanGeneration else {
+            if generation == scanGeneration { activeUnlockedPrompt = nil }
+            return
+        }
+
+        await camera.start()
+        guard generation == scanGeneration else { return }
+
+        if let error = camera.errorMessage {
+            statusMessage = error
+            camera.stop()
+            activeUnlockedPrompt = nil
+            return
+        }
+
+        let stillValidBeforeShow = await Task.detached(priority: .userInitiated) {
+            PasswordPromptMonitor.isPromptStillValid(prompt)
+        }.value
+        guard stillValidBeforeShow, generation == scanGeneration else {
+            camera.stop()
+            if generation == scanGeneration { activeUnlockedPrompt = nil }
+            return
+        }
+
+        let showsUI = self.showsUI
+        if showsUI {
+            NotchOverlayController.shared.present(autoTimeout: true) { [weak self] in
+                guard let self else { return }
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    let canRetry = await Task.detached(priority: .userInitiated) {
+                        PasswordPromptMonitor.isPromptStillValid(prompt)
+                    }.value
+                    guard canRetry, !LockMonitor.isScreenActuallyLocked(), self.isEnabled else {
+                        await NotchOverlayController.shared.collapse()
+                        return
+                    }
+                    self.startUnlockedPromptScan(for: prompt)
+                }
+            }
+            // Wait up to a few runloop ticks for primeWindowIfNeeded() to enter `.scanning`.
+            for _ in 0..<10 where NotchOverlayController.shared.phase != .scanning {
+                guard generation == scanGeneration else {
+                    camera.stop()
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 15_000_000)
+            }
+        }
+
+        statusMessage = "Detected \(prompt.displaySummary) — looking for your face…"
+
+        let outcome = await observeScanWindow(
+            deadline: Date().addingTimeInterval(scanWindowDuration),
+            requireOverlayScanning: showsUI,
+            target: .unlockedPrompt(prompt)
+        )
+
+        guard generation == scanGeneration else { return }
+        camera.stop()
+
+        switch outcome {
+        case .matched:
+            activeUnlockedPrompt = nil
+            if showsUI {
+                NotchOverlayController.shared.finish(success: true)
+            }
+        case .consistentlyWrongFace:
+            statusMessage = "Face not recognized."
+            if showsUI {
+                NotchOverlayController.shared.finish(success: false)
+                statusMessage = "Face not recognized — hover the notch to try again."
+            } else {
+                activeUnlockedPrompt = nil
+            }
+        case .spoofSuspected:
+            statusMessage = "Couldn't confirm a live face."
+            if showsUI {
+                NotchOverlayController.shared.finish(success: false)
+                statusMessage = "Couldn't confirm a live face — hover the notch to try again."
+            } else {
+                activeUnlockedPrompt = nil
+            }
+        case .noResolution, .targetLost:
+            activeUnlockedPrompt = nil
+            statusMessage = outcome == .targetLost ? "Prompt dismissed." : "No face detected."
+            if showsUI {
+                await NotchOverlayController.shared.collapse()
+            }
+        }
     }
 
     /// Idempotent and safe to call on every lock/wake event. Deliberately does not prompt for Input Monitoring — a missing grant just means "don't listen."
@@ -255,7 +441,8 @@ final class FaceUnlockCoordinator {
 
         let outcome = await observeScanWindow(
             deadline: Date().addingTimeInterval(scanWindowDuration),
-            requireOverlayScanning: showsUI
+            requireOverlayScanning: showsUI,
+            target: .lockScreen
         )
 
         // A newer cycle now owns the camera and overlay — leave both alone, and leave the auto-retry one-shot unspent.
@@ -287,7 +474,7 @@ final class FaceUnlockCoordinator {
             } else {
                 scheduleAutoRetryIfEnabled(after: headlessRetryDelay)
             }
-        case .noResolution:
+        case .noResolution, .targetLost:
             statusMessage = "No face detected."
             if showsUI {
                 // No explicit collapse call: NotchOverlayController's own scanning timeout fires on the same mark and collapses itself.
@@ -316,19 +503,29 @@ final class FaceUnlockCoordinator {
         }
     }
 
+    private enum ScanTarget {
+        case lockScreen
+        case unlockedPrompt(ActivePasswordPrompt)
+    }
+
     private enum ScanOutcome {
         case matched
         case consistentlyWrongFace
         /// A deny cue (glare, device rectangle) fired — actively rejected as a spoof regardless of match. Same failure path as `.consistentlyWrongFace`.
         case spoofSuspected
         case noResolution
+        case targetLost
     }
 
     /// Recognition and liveness run concurrently and each latches when it succeeds, so unlock fires the moment the second lands;
     /// liveness never fails the scan by staying undecided, it just keeps scanning until `deadline`.
     /// `requireOverlayScanning` bails early once the overlay's own timeout collapses the UI — only applied when there is an
     /// overlay, since headlessly `phase` never becomes `.scanning` at all.
-    private func observeScanWindow(deadline: Date, requireOverlayScanning: Bool) async -> ScanOutcome {
+    private func observeScanWindow(
+        deadline: Date,
+        requireOverlayScanning: Bool,
+        target: ScanTarget
+    ) async -> ScanOutcome {
         let livenessEnabled = GlanceSettings.shared.livenessChecksEnabled
         let liveness = LivenessAnalyzer()
         liveness.modeProvider = { GlanceSettings.shared.livenessMode }
@@ -344,10 +541,24 @@ final class FaceUnlockCoordinator {
         var lastFaceBoundingBox: CGRect?
         /// Cheap way to detect "no new camera frame yet" vs. "fresh frame" — without it a repeat frame would corrupt the liveness motion signal.
         var lastProcessedFrameID: UInt64?
+        /// Throttle target validity checks during unlocked-prompt scans so sysctl/AX doesn't run every 20ms.
+        var lastTargetCheck: ContinuousClock.Instant = .now
 
         while Date() < deadline, !Task.isCancelled,
               !requireOverlayScanning || NotchOverlayController.shared.phase == .scanning {
-            guard LockMonitor.isScreenActuallyLocked() else { return .noResolution }
+            switch target {
+            case .lockScreen:
+                guard LockMonitor.isScreenActuallyLocked() else { return .targetLost }
+            case .unlockedPrompt(let prompt):
+                guard !LockMonitor.isScreenActuallyLocked() else { return .targetLost }
+                if ContinuousClock.now - lastTargetCheck >= .milliseconds(150) {
+                    lastTargetCheck = .now
+                    let valid = await Task.detached(priority: .userInitiated) {
+                        PasswordPromptMonitor.isPromptStillValid(prompt)
+                    }.value
+                    guard valid else { return .targetLost }
+                }
+            }
 
             guard let frame = camera.currentFrame, frame.id != lastProcessedFrameID else {
                 // 20ms keeps the liveness window's sample count high while staying close to the camera's native ~33ms cadence.
@@ -412,8 +623,14 @@ final class FaceUnlockCoordinator {
                     ? (confirmingCue.map { "live via \($0.title)" } ?? "liveness clear")
                     : "liveness off"
                 lastOutcome = "Matched \(readyMatch.identity.name) at \(String(format: "%.3f", readyMatch.centroidSimilarity)), \(livenessNote)."
-                await pocController.injectStoredPassword(requireAuthoritativeLock: true)
-                return .matched
+                switch target {
+                case .lockScreen:
+                    await pocController.injectStoredPassword(requireAuthoritativeLock: true)
+                    return .matched
+                case .unlockedPrompt(let prompt):
+                    let injected = await pocController.injectStoredPassword(for: prompt)
+                    return injected ? .matched : .targetLost
+                }
             }
 
             try? await Task.sleep(nanoseconds: 20_000_000)

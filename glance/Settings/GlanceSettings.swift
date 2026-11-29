@@ -111,6 +111,8 @@ final class GlanceSettings {
         /// Legacy bool key — read once during migration, then ignored.
         static let playUnlockAnimation = "GlanceSettings.playUnlockAnimation"
         static let unlockTriggers = "GlanceSettings.unlockTriggers"
+        static let unlockTerminalSudo = "GlanceSettings.unlockTerminalSudo"
+        static let unlockSystemPasswordPrompts = "GlanceSettings.unlockSystemPasswordPrompts"
         static let retryOnHover = "GlanceSettings.retryOnHover"
         static let faceDetectionSeconds = "GlanceSettings.faceDetectionSeconds"
         static let autoRetryOnce = "GlanceSettings.autoRetryOnce"
@@ -184,6 +186,14 @@ final class GlanceSettings {
             }
             defaults.set(unlockTriggers.map(\.rawValue), forKey: Key.unlockTriggers)
         }
+    }
+    /// Automatically scan and fill when `sudo` prompts for a password in a terminal.
+    var unlockTerminalSudo: Bool {
+        didSet { defaults.set(unlockTerminalSudo, forKey: Key.unlockTerminalSudo) }
+    }
+    /// Automatically scan and fill when macOS or an app presents a system password dialog.
+    var unlockSystemPasswordPrompts: Bool {
+        didSet { defaults.set(unlockSystemPasswordPrompts, forKey: Key.unlockSystemPasswordPrompts) }
     }
     var retryOnHover: Bool {
         didSet { defaults.set(retryOnHover, forKey: Key.retryOnHover) }
@@ -325,6 +335,8 @@ final class GlanceSettings {
             }
         unlockTriggers = storedTriggers.map(Set.init).flatMap { $0.isEmpty ? nil : $0 }
             ?? [.onWake, .onLock]
+        unlockTerminalSudo = defaults.object(forKey: Key.unlockTerminalSudo) as? Bool ?? true
+        unlockSystemPasswordPrompts = defaults.object(forKey: Key.unlockSystemPasswordPrompts) as? Bool ?? true
         retryOnHover = defaults.object(forKey: Key.retryOnHover) as? Bool ?? true
         faceDetectionSeconds = (defaults.object(forKey: Key.faceDetectionSeconds) as? Int)
             .map { min(max($0, Self.faceDetectionRange.lowerBound), Self.faceDetectionRange.upperBound) }

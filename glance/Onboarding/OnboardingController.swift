@@ -286,9 +286,7 @@ final class OnboardingController {
     private static func unlockForEnrollment(reason: String) async -> Bool {
         guard !SecureCredentialManager.isSessionUnlocked else { return true }
         do {
-            try await Task.detached(priority: .userInitiated) {
-                try SecureCredentialManager.unlockSession(reason: reason)
-            }.value
+            try await SecureCredentialManager.unlockSession(reason: reason)
             return true
         } catch {
             return false
@@ -1072,9 +1070,7 @@ final class OnboardingController {
         defer { isSavingPassword = false }
 
         do {
-            try await Task.detached(priority: .userInitiated) {
-                try SecureCredentialManager.unlockSession(reason: "Set up Glance")
-            }.value
+            try await SecureCredentialManager.unlockSession(reason: "Set up Glance")
 
             // Only now that the session key exists can samples be encrypted and saved.
             // Empty in the password-only flow, which shares this method.

@@ -10,6 +10,7 @@
 import Foundation
 import CryptoKit
 import LocalAuthentication
+import Security
 
 enum SecureCredentialError: LocalizedError {
     case emptyPassword
@@ -117,13 +118,40 @@ enum SecureCredentialManager {
         KeychainManager.exists(account: passwordBlobAccount)
     }
 
-    /// Prompts Touch ID and unwraps the session key, creating it Touch-ID-gated on first run. Caches only after a real gated
-    /// read-back succeeds — `SecItemAdd` alone returns success even if the user hit Cancel on the auth UI, and bridging
-    /// `LAContext.evaluatePolicy` synchronously via a semaphore deadlocks the thread pool and crashes the process.
-    /// Must succeed before `savePassword`/`readPassword`. Blocking; call from a background task.
-    nonisolated static func unlockSession(reason: String) throws {
+    /// True when this binary carries a `keychain-access-groups` entitlement (Apple Developer
+    /// signed builds). Ad-hoc / locally-signed builds without a provisioning profile lack it
+    /// and cannot use `kSecAttrAccessControl` (`.userPresence`) on Keychain items (`-34018`),
+    /// so they evaluate `LAContext` directly before reading/creating the login-keychain key.
+    nonisolated private static var hasKeychainAccessGroupsEntitlement: Bool {
+        var code: SecCode?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { return false }
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return false }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let dict = info as? [String: Any],
+              let entitlements = dict[kSecCodeInfoEntitlementsDict as String] as? [String: Any]
+        else { return false }
+        return entitlements["keychain-access-groups"] != nil
+    }
+
+    /// Prompts Touch ID (or device password) and unwraps the session key, creating it on first run.
+    /// Uses Keychain `.userPresence` ACL when `keychain-access-groups` is entitled, or native async
+    /// `LAContext.evaluatePolicy` + login Keychain when running an ad-hoc / local build.
+    nonisolated static func unlockSession(reason: String) async throws {
         if cachedKey() != nil { return }
 
+        if hasKeychainAccessGroupsEntitlement {
+            try await Task.detached(priority: .userInitiated) {
+                try unlockSessionWithHardwareACL(reason: reason)
+            }.value
+            return
+        }
+
+        try await unlockSessionWithLAContextFallback(reason: reason)
+    }
+
+    nonisolated private static func unlockSessionWithHardwareACL(reason: String) throws {
         // The existence check, not the read, decides whether a key gets created (load-bearing): a cancelled Touch ID prompt on
         // a user-presence item reports `errSecItemNotFound`, indistinguishable from no key — deciding on the read's error would
         // mint a fresh key (destroying the one that decrypts existing data) on every mis-tap.
@@ -156,9 +184,47 @@ enum SecureCredentialManager {
         setCachedKey(SymmetricKey(data: data))
     }
 
+    nonisolated private static func unlockSessionWithLAContextFallback(reason: String) async throws {
+        let keyExists = await Task.detached(priority: .userInitiated) {
+            KeychainManager.exists(account: sessionKeyAccount)
+        }.value
+
+        if !keyExists && hasSessionEncryptedData {
+            throw SecureCredentialError.sessionKeyUnavailable
+        }
+
+        let context = LAContext()
+        let authorized = try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
+        guard authorized else {
+            throw KeychainError.authenticationFailed
+        }
+
+        try await Task.detached(priority: .userInitiated) {
+            if keyExists {
+                let data = try KeychainManager.read(account: sessionKeyAccount)
+                setCachedKey(SymmetricKey(data: data))
+            } else {
+                let key = SymmetricKey(size: .bits256)
+                try KeychainManager.save(
+                    account: sessionKeyAccount,
+                    data: key.withUnsafeBytes { Data($0) },
+                    accessControl: nil
+                )
+                let data = try KeychainManager.read(account: sessionKeyAccount)
+                setCachedKey(SymmetricKey(data: data))
+            }
+        }.value
+    }
+
     /// Checked without needing the key itself, so this stays answerable precisely when the key can't be read.
     nonisolated static var hasSessionEncryptedData: Bool {
         KeychainManager.exists(account: passwordBlobAccount) || SecureFaceStore.exists
+    }
+
+    /// True when an encrypted face store exists on disk from a different signing identity
+    /// whose session key is missing and no password is stored in this build's Keychain partition.
+    nonisolated static var hasOrphanedEncryptedFaceStore: Bool {
+        !KeychainManager.exists(account: sessionKeyAccount) && !hasStoredPassword() && SecureFaceStore.exists
     }
 
     /// Clears the cached session key. Next save/read requires Touch ID again.

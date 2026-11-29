@@ -183,7 +183,11 @@ final class NotchOverlayController {
         content = .scan(.idle)
         phase = .scanning
         updateInteractivity()
+        scheduleScanTimeout()
+    }
 
+    private func scheduleScanTimeout() {
+        scanTimeoutTask?.cancel()
         scanTimeoutTask = Task { [weak self] in
             try? await Task.sleep(for: self?.scanTimeoutDuration ?? .seconds(5))
             guard let self, !Task.isCancelled, self.phase == .scanning else { return }
@@ -216,7 +220,13 @@ final class NotchOverlayController {
     ///
     /// - Parameter styleOverride: forces `.minimal`/`.original` regardless of the saved
     ///   preference, for the Animation section's live preview.
-    func present(styleOverride: UnlockAnimationStyle? = nil, onRetry: (() -> Void)? = nil) {
+    /// - Parameter autoTimeout: when true, auto-collapses after `scanTimeoutDuration`
+    ///   just like `beginScanning()` (used for unlocked-screen prompt scans).
+    func present(
+        styleOverride: UnlockAnimationStyle? = nil,
+        autoTimeout: Bool = false,
+        onRetry: (() -> Void)? = nil
+    ) {
         isArmed = false
         onActivate = onRetry
         resolveTask?.cancel(); resolveTask = nil
@@ -229,6 +239,9 @@ final class NotchOverlayController {
             phase = .scanning
             windowController.show()
             updateInteractivity()
+            if autoTimeout {
+                self.scheduleScanTimeout()
+            }
         }
     }
 

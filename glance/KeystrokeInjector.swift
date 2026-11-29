@@ -39,7 +39,8 @@ enum KeystrokeInjector {
 
     /// Types the UTF-8 bytes into whatever has keyboard focus, then presses Return. Takes `Data` rather than `String` so the
     /// caller can hold the plaintext as a zero-able buffer; the brief internal `String` decode is scoped to this call. Blocking.
-    nonisolated static func typeAndReturn(_ passwordBytes: Data) throws {
+    /// Set `clearExistingField` to `false` for terminal prompts (`sudo`) where `⌘→` / `⌘⌫` could trigger app/tab shortcuts.
+    nonisolated static func typeAndReturn(_ passwordBytes: Data, clearExistingField: Bool = true) throws {
         guard isAccessibilityTrusted() else {
             throw KeystrokeError.accessibilityNotGranted
         }
@@ -47,7 +48,9 @@ enum KeystrokeInjector {
             throw KeystrokeError.eventCreationFailed
         }
         let source = CGEventSource(stateID: .hidSystemState)
-        try clearFocusedField(source: source)
+        if clearExistingField {
+            try clearFocusedField(source: source)
+        }
         try postUnicodeText(text, source: source)
         try postReturn(source: source)
     }

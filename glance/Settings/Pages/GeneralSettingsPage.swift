@@ -132,6 +132,29 @@ struct GeneralSettingsPage: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
+                SettingsSectionTitle(text: "Password prompts")
+                SettingsGroup {
+                    SettingsRowContent(
+                        title: "Terminal sudo",
+                        subtitle: "Auto-scan when sudo asks for your password in Terminal or an IDE terminal.",
+                        subtitleMaxWidth: SettingsMetrics.rowSubtitleMaxWidth
+                    ) {
+                        GlanceToggle(isOn: $settings.unlockTerminalSudo)
+                    }
+                    SettingsGroupDivider()
+                    SettingsRowContent(
+                        title: "System & app dialogs",
+                        subtitle: "Auto-scan for macOS keychain and authorization dialogs.",
+                        subtitleMaxWidth: SettingsMetrics.rowSubtitleMaxWidth
+                    ) {
+                        GlanceToggle(isOn: $settings.unlockSystemPasswordPrompts)
+                    }
+                }
+                .disabled(!coordinator.isEnabled)
+                .opacity(coordinator.isEnabled ? 1 : 0.45)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
                 SettingsSectionTitle(text: "Behaviour")
                 SettingsGroup {
                     SettingsRowContent(title: "Retry on notch hover") {

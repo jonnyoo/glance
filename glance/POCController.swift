@@ -42,9 +42,7 @@ final class POCController {
     func unlockSession() async {
         sessionError = nil
         do {
-            try await Task.detached(priority: .userInitiated) {
-                try SecureCredentialManager.unlockSession(reason: "Authenticate to set up or use glance")
-            }.value
+            try await SecureCredentialManager.unlockSession(reason: "Authenticate to set up or use glance")
             isSessionUnlocked = true
         } catch {
             isSessionUnlocked = false
@@ -117,6 +115,64 @@ final class POCController {
             statusMessage = "Injected stored password + Return at \(Date().formatted(date: .omitted, time: .standard))"
         } catch {
             statusMessage = "Injection failed: \(error.localizedDescription)"
+        }
+    }
+
+    /// Reads, decrypts, and injects the stored password into an unlocked-screen prompt
+    /// (`terminalSudo` or `systemDialog`), re-verifying prompt validity and target focus
+    /// right before typing so the password can never be sent to an unrelated window.
+    @discardableResult
+    func injectStoredPassword(for prompt: ActivePasswordPrompt) async -> Bool {
+        guard KeystrokeInjector.isAccessibilityTrusted() else {
+            statusMessage = "Accessibility not granted — open System Settings and enable glance."
+            return false
+        }
+        guard SecureCredentialManager.isSessionUnlocked else {
+            statusMessage = "Session locked — authenticate with Touch ID first."
+            return false
+        }
+        guard !LockMonitor.isScreenActuallyLocked() else {
+            statusMessage = "Skipped: screen locked before injection."
+            return false
+        }
+
+        statusMessage = "Injecting…"
+        do {
+            let injected = try await Task.detached(priority: .userInitiated) { () -> Bool in
+                guard PasswordPromptMonitor.isPromptStillValid(prompt) else {
+                    return false
+                }
+
+                let clearExistingField: Bool
+                switch prompt.kind {
+                case .terminalSudo:
+                    clearExistingField = false
+                case .systemDialog(let pid, let bundleID, _, let requiresUsePasswordButton):
+                    guard SystemPasswordDialogDetector.prepareAndFocusDialog(
+                        pid: pid,
+                        bundleID: bundleID,
+                        requiresUsePasswordButton: requiresUsePasswordButton
+                    ) else {
+                        return false
+                    }
+                    clearExistingField = true
+                }
+
+                var bytes = try SecureCredentialManager.readPassword()
+                defer { bytes.resetBytes(in: 0..<bytes.count) }
+                try KeystrokeInjector.typeAndReturn(bytes, clearExistingField: clearExistingField)
+                return true
+            }.value
+
+            if injected {
+                statusMessage = "Injected stored password + Return at \(Date().formatted(date: .omitted, time: .standard))"
+            } else {
+                statusMessage = "Prompt disappeared or lost focus before injection."
+            }
+            return injected
+        } catch {
+            statusMessage = "Injection failed: \(error.localizedDescription)"
+            return false
         }
     }
 }

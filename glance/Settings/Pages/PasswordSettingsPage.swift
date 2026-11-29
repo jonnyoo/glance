@@ -63,13 +63,25 @@ struct PasswordSettingsPage: View {
     // MARK: - No password stored
 
     private var noPasswordState: some View {
-        SettingsEmptyStateView(
-            icon: "lock.fill",
-            message: "Set up a password",
-            buttonTitle: "Set password",
-            caption: statusMessage,
-            action: { OnboardingController.startPasswordOnly() }
-        )
+        VStack(spacing: 12) {
+            SettingsEmptyStateView(
+                icon: "lock.fill",
+                message: "Set up a password",
+                buttonTitle: "Set password",
+                caption: statusMessage,
+                action: { OnboardingController.startPasswordOnly() }
+            )
+            if SecureCredentialManager.hasOrphanedEncryptedFaceStore {
+                VStack(spacing: 6) {
+                    SettingsCaption(text: "Encrypted face data from a different build signature is present and cannot be unlocked by this build.")
+                        .multilineTextAlignment(.center)
+                    HoldToConfirmButton(title: "Reset old face data") {
+                        FaceEnrollmentStore.shared.deleteAll()
+                        statusMessage = "Cleared old encrypted face data. You can now set a password and re-enroll."
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - Locked
