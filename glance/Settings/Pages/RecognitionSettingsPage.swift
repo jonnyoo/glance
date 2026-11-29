@@ -223,15 +223,18 @@ private enum MatchConfidenceLevel: Int, CaseIterable {
     }
 }
 
-/// The three selectable points on the "Detection distance" slider.
+/// The four selectable points on the "Detection distance" slider. Each
+/// step out lowers the smallest face (as a fraction of frame width) that
+/// counts as someone sitting at the Mac.
 private enum DetectionDistanceLevel: Int, CaseIterable {
-    case close, standard, far
+    case close, standard, far, farther
 
     var title: String {
         switch self {
         case .close: return "Close"
         case .standard: return "Default"
         case .far: return "Far"
+        case .farther: return "Farther"
         }
     }
 
@@ -240,6 +243,7 @@ private enum DetectionDistanceLevel: Int, CaseIterable {
         case .close: return 0.23
         case .standard: return 0.19
         case .far: return 0.15
+        case .farther: return 0.11
         }
     }
 

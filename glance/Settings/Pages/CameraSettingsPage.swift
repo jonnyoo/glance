@@ -7,9 +7,14 @@ import SwiftUI
 
 struct CameraSettingsPage: View {
     @Bindable var pocController: POCController
-    @State private var devices: [CameraDevice] = CameraDeviceCatalog.availableDevices()
+    /// Seeded from the last discovery, then refreshed off the main thread in
+    /// `.task` — a discovery (and an `AVCaptureSession`) built in a `@State`
+    /// initializer runs synchronously every time this view is constructed,
+    /// which stalled the swipe onto this page.
+    @State private var devices: [CameraDevice] = CameraDeviceCatalog.lastKnownDevices
     @Bindable private var settings = GlanceSettings.shared
-    @State private var previewCamera = CameraManager()
+    /// Created on first "Show preview", not up front — see `devices`.
+    @State private var previewCamera: CameraManager?
     @State private var isPreviewShown = false
 
     @State private var isUnlocking = false
@@ -37,6 +42,7 @@ struct CameraSettingsPage: View {
             value: isSessionUnlocked ? HeaderAction(perform: refreshDevices) : nil
         )
         .onAppear { pocController.refreshCredentialStatus() }
+        .task { devices = await CameraDeviceCatalog.loadAvailableDevices() }
         .onChange(of: isSessionUnlocked) { _, unlocked in
             guard !unlocked else { return }
             hidePreview()
@@ -78,7 +84,7 @@ struct CameraSettingsPage: View {
                         .strokeBorder(SettingsMetrics.rowBorder, lineWidth: SettingsMetrics.rowBorderWidth)
                 )
 
-            if isPreviewShown, let error = previewCamera.errorMessage {
+            if isPreviewShown, let error = previewCamera?.errorMessage {
                 SettingsCaption(text: error)
             }
         }
@@ -91,7 +97,7 @@ struct CameraSettingsPage: View {
     /// this page alone should never request camera access.
     @ViewBuilder
     private var previewArea: some View {
-        if isPreviewShown {
+        if isPreviewShown, let previewCamera {
             CameraPreviewView(session: previewCamera.session, faces: [])
         } else {
             ZStack {
@@ -102,13 +108,15 @@ struct CameraSettingsPage: View {
     }
 
     private func showPreview() {
+        let camera = previewCamera ?? CameraManager()
+        previewCamera = camera
         isPreviewShown = true
-        Task { await previewCamera.start() }
+        Task { await camera.start() }
     }
 
     private func hidePreview() {
         guard isPreviewShown else { return }
-        previewCamera.stop()
+        previewCamera?.stop()
         isPreviewShown = false
     }
 
@@ -116,7 +124,7 @@ struct CameraSettingsPage: View {
     /// it to reflect a new pick. No-op while hidden — picking a camera must
     /// not be what quietly turns it on.
     private func restartPreview() {
-        guard isPreviewShown else { return }
+        guard isPreviewShown, let previewCamera else { return }
         previewCamera.stop()
         Task { await previewCamera.start() }
     }
@@ -134,7 +142,7 @@ struct CameraSettingsPage: View {
 
     /// Fired by the header's refresh icon (see `HeaderTrailingActionKey`).
     private func refreshDevices() {
-        devices = CameraDeviceCatalog.availableDevices()
+        Task { devices = await CameraDeviceCatalog.loadAvailableDevices() }
     }
 
     private func cameraLabel(for id: String?) -> String {

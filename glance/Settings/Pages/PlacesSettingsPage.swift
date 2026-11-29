@@ -122,7 +122,7 @@ struct PlacesSettingsPage: View {
         SettingsIntroView(
             icon: "location.fill",
             title: "Places",
-            subtitle: "Only use Glance at trusted\nplaces or on trusted networks.",
+            subtitle: "Only use Glance in trusted\nplaces or on trusted networks.",
             buttonTitle: introButtonTitle,
             isButtonEnabled: !isWaitingForPermission,
             warning: placesMonitor.isPermissionDenied

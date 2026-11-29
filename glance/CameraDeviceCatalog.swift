@@ -8,13 +8,34 @@
 import AVFoundation
 import AppKit
 
-struct CameraDevice: Identifiable, Hashable {
+/// `nonisolated` so `loadAvailableDevices()` can build these off the main actor.
+nonisolated struct CameraDevice: Identifiable, Hashable, Sendable {
     let id: String // AVCaptureDevice.uniqueID
     let name: String
 }
 
 enum CameraDeviceCatalog {
+    /// The last discovery's result, so the Camera settings page can show its
+    /// pickers immediately instead of running a discovery on the main thread
+    /// as the page slides in. Empty until the first discovery finishes.
+    private(set) static var lastKnownDevices: [CameraDevice] = []
+
+    /// Blocks while CoreMediaIO enumerates devices (Continuity Camera can make
+    /// that take a noticeable moment) — prefer `loadAvailableDevices()` from UI.
     static func availableDevices() -> [CameraDevice] {
+        let devices = discoverDevices()
+        lastKnownDevices = devices
+        return devices
+    }
+
+    /// Same as `availableDevices()`, but discovers off the main thread.
+    static func loadAvailableDevices() async -> [CameraDevice] {
+        let devices = await Task.detached(priority: .userInitiated) { discoverDevices() }.value
+        lastKnownDevices = devices
+        return devices
+    }
+
+    nonisolated private static func discoverDevices() -> [CameraDevice] {
         let discovery = AVCaptureDevice.DiscoverySession(
             deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera],
             mediaType: .video,

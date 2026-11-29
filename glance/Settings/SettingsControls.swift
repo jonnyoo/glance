@@ -335,14 +335,13 @@ struct SettingsSteppedSliderRowContent: View {
 }
 
 /// A grouped row whose control is a discrete slider with every stop's own
-/// label laid out beneath it — leading/center/trailing for three — instead
-/// of a single "current value" readout on the title line. Used by
-/// Recognition's confidence and distance sliders, both of which snap to
-/// three named stops.
+/// label laid out beneath it instead of a single "current value" readout on
+/// the title line. Used by Recognition's confidence, distance and edge-light
+/// sliders, which snap to three or four named stops.
 struct SettingsOptionSliderRowContent: View {
     let title: String
     /// One label per stop, left-to-right; the first is leading-aligned, the
-    /// last trailing-aligned, and any in between centered.
+    /// last trailing-aligned, and any in between centered under its stop.
     let stepLabels: [String]
     /// Index into the option list, not a real quantity — see `AutoLockInterval.sliderIndex`.
     @Binding var index: Double
@@ -360,12 +359,12 @@ struct SettingsOptionSliderRowContent: View {
                 Slider(value: $index, in: 0...Double(max(stopCount - 1, 1)), step: 1)
                     .controlSize(.regular)
                     .tint(GlanceTheme.accent)
-                HStack {
-                    ForEach(Array(stepLabels.enumerated()), id: \.offset) { position, label in
+                SliderStopLabelsLayout {
+                    ForEach(Array(stepLabels.enumerated()), id: \.offset) { _, label in
                         Text(label)
                             .font(.system(size: 13))
                             .foregroundStyle(SettingsMetrics.textTertiary)
-                            .frame(maxWidth: .infinity, alignment: alignment(at: position))
+                            .fixedSize()
                     }
                 }
             }
@@ -373,11 +372,42 @@ struct SettingsOptionSliderRowContent: View {
         .padding(.horizontal, SettingsMetrics.rowHorizontalInset)
         .padding(.vertical, SettingsMetrics.sliderRowVerticalPadding)
     }
+}
 
-    private func alignment(at position: Int) -> Alignment {
-        if position == 0 { return .leading }
-        if position == stepLabels.count - 1 { return .trailing }
-        return .center
+/// Lays a slider's stop labels out under their stops. Equal-width columns
+/// only line up for three stops (the middle one at exactly half-way); with
+/// four, the inner labels would sit at 3/8 and 5/8 rather than the stops'
+/// 1/3 and 2/3. The ends stay flush with the track's edges, as before.
+private struct SliderStopLabelsLayout: Layout {
+    /// Half the slider knob's width — how far the first/last stop's centre
+    /// sits in from the track's ends.
+    private let knobInset: CGFloat = 10
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        return CGSize(
+            width: proposal.width ?? sizes.reduce(0) { $0 + $1.width },
+            height: sizes.map(\.height).max() ?? 0
+        )
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let last = subviews.count - 1
+        guard last >= 0 else { return }
+        let track = max(0, bounds.width - knobInset * 2)
+        for (position, subview) in subviews.enumerated() {
+            let size = subview.sizeThatFits(.unspecified)
+            let x: CGFloat
+            if position == 0 {
+                x = bounds.minX
+            } else if position == last {
+                x = bounds.maxX - size.width
+            } else {
+                let stopX = bounds.minX + knobInset + track * CGFloat(position) / CGFloat(last)
+                x = stopX - size.width / 2
+            }
+            subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(size))
+        }
     }
 }
 
@@ -414,6 +444,10 @@ struct HoldToConfirmButton: View {
             .contentShape(Capsule())
             .onLongPressGesture(minimumDuration: holdDuration) {
                 action()
+                // Drain right away rather than waiting on release: if the
+                // action covers this button (e.g. About's confirmation
+                // popup), the release may never reach `onPressingChanged`.
+                withAnimation(.easeOut(duration: 0.18)) { fillProgress = 0 }
             } onPressingChanged: { isPressing in
                 // The animation itself is the progress indicator, driven
                 // purely off press state — no separate timer to drift out
