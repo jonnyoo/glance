@@ -2,8 +2,8 @@
 //  LowLightEnhancer.swift
 //  glance
 //
-//  In-memory exposure and shadow-lift fallback for dim webcams.
-//  Never persists frames; only runs when standard detection misses or returns low quality on dark frames.
+//  In-memory exposure and gamma lift fallback for very dark webcams.
+//  Never persists frames; only runs when standard detection finds no face on dark frames.
 //
 
 import CoreGraphics
@@ -11,7 +11,7 @@ import CoreImage
 
 nonisolated enum LowLightEnhancer {
     private static let context = CIContext(options: [.useSoftwareRenderer: false])
-    private static let dimLumaThreshold: Float = 0.28
+    private static let dimLumaThreshold: Float = 0.16
 
     /// Fast 16x16 downsample average luma in 0...1.
     static func meanLuma(of image: CGImage) -> Float {
@@ -50,21 +50,20 @@ nonisolated enum LowLightEnhancer {
         meanLuma(of: image) < dimLumaThreshold
     }
 
-    /// Applies gentle exposure + shadow lift to help Vision & ArcFace in dark rooms
-    /// without blowing out highlights.
+    /// Applies a monotonic exposure + gentle gamma lift for underexposed frames
+    /// without non-linear local tone compression that distorts ArcFace embeddings.
     static func enhance(_ image: CGImage) -> CGImage? {
         let source = CIImage(cgImage: image)
         guard let exposure = CIFilter(name: "CIExposureAdjust") else { return nil }
         exposure.setValue(source, forKey: kCIInputImageKey)
-        exposure.setValue(1.05, forKey: kCIInputEVKey)
+        exposure.setValue(0.85, forKey: kCIInputEVKey)
         guard let exposed = exposure.outputImage else { return nil }
 
         let finalImage: CIImage
-        if let shadowLift = CIFilter(name: "CIHighlightShadowAdjust") {
-            shadowLift.setValue(exposed, forKey: kCIInputImageKey)
-            shadowLift.setValue(0.45, forKey: "inputShadowAmount")
-            shadowLift.setValue(0.85, forKey: "inputHighlightAmount")
-            finalImage = shadowLift.outputImage ?? exposed
+        if let gamma = CIFilter(name: "CIGammaAdjust") {
+            gamma.setValue(exposed, forKey: kCIInputImageKey)
+            gamma.setValue(0.78, forKey: "inputPower")
+            finalImage = gamma.outputImage ?? exposed
         } else {
             finalImage = exposed
         }

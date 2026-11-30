@@ -170,6 +170,32 @@
 
     <main class="timeline">
       <!-- ITERATION_CARDS_START -->
+      <article class="card" id="iteration-5">
+        <div class="card-header">
+          <div class="card-title-group">
+            <span class="iter-badge">Fix v1.3.1</span>
+            <h2>Fix Indoor Face Verification Regression in Low-Light Fallback</h2>
+          </div>
+          <div class="status-group">
+            <span class="status-pill">Universal Release Built</span>
+            <span class="status-pill">Liveness Selftest Passed</span>
+          </div>
+        </div>
+        <p class="summary">
+          Fixed a regression introduced in Iteration 1 where dim-room indoor frames caused <code>recognizeWithLowLightFallback</code> to discard valid initial face detections in favor of heavily tone-mapped frames, shifting ArcFace embeddings away from enrolled templates and doubling per-frame latency.
+        </p>
+        <div class="details-grid">
+          <ul>
+            <li>Updated <code>FaceRecognitionPipeline.recognizeWithLowLightFallback</code> so an already-detected face is never replaced by a boosted frame; fallback now triggers solely on <code>noFaceDetected</code>.</li>
+            <li>Tightened <code>LowLightEnhancer.dimLumaThreshold</code> from <code>0.28</code> to <code>0.16</code> and replaced non-linear <code>CIHighlightShadowAdjust</code> with gentle monotonic exposure + gamma lift (<code>CIGammaAdjust</code>).</li>
+            <li>Ensured <code>FaceEnrollmentStore.commitEnrollment</code> marks <code>hasLoadedSuccessfully = true</code>, added pre-scan identity reload safety, and added non-PII <code>os.Logger</code> diagnostics to <code>FaceUnlockCoordinator</code>.</li>
+          </ul>
+        </div>
+        <div class="meta">
+          <span><strong>Files:</strong> <code>FaceRecognitionPipeline.swift</code>, <code>LowLightEnhancer.swift</code>, <code>FaceEnrollmentStore.swift</code>, <code>FaceUnlockCoordinator.swift</code></span>
+        </div>
+      </article>
+
       <article class="card" id="iteration-4">
         <div class="card-header">
           <div class="card-title-group">

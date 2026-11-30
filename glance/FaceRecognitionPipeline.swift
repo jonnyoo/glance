@@ -79,29 +79,16 @@ final class FaceRecognitionPipeline {
         return try recognize(face, in: frame)
     }
 
-    /// Attempts standard recognition first, falling back to an in-memory low-light tone boost
-    /// when `allowBoost` is true and the frame is dim and failed detection or scored low quality.
+    /// Attempts standard recognition first, falling back to an in-memory low-light lift
+    /// ONLY when `allowBoost` is true, standard detection found no face, and the frame is genuinely dim.
+    /// Never overwrites a valid initial detection — doing so adds latency and shifts ArcFace similarity.
     nonisolated func recognizeWithLowLightFallback(
         in frame: CGImage,
         preferNear previousBoundingBox: CGRect? = nil,
         allowBoost: Bool
     ) throws -> FaceRecognitionResult {
         do {
-            let initial = try recognize(in: frame, preferNear: previousBoundingBox)
-            guard allowBoost, (initial.quality ?? 1.0) < 0.35, LowLightEnhancer.isDim(frame),
-                  let boostedFrame = LowLightEnhancer.enhance(frame),
-                  let boosted = try? recognize(in: boostedFrame, preferNear: previousBoundingBox),
-                  (boosted.quality ?? 0) > (initial.quality ?? 0) else {
-                return initial
-            }
-            return FaceRecognitionResult(
-                embedding: boosted.embedding,
-                alignedImage: boosted.alignedImage,
-                alignmentTier: boosted.alignmentTier,
-                quality: boosted.quality,
-                face: boosted.face,
-                usedLowLightBoost: true
-            )
+            return try recognize(in: frame, preferNear: previousBoundingBox)
         } catch FaceRecognitionPipelineError.noFaceDetected {
             guard allowBoost, LowLightEnhancer.isDim(frame),
                   let boostedFrame = LowLightEnhancer.enhance(frame) else {

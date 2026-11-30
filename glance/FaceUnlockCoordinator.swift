@@ -11,10 +11,12 @@ import AppKit
 import Foundation
 import CoreGraphics
 import Observation
+import OSLog
 
 @Observable
 @MainActor
 final class FaceUnlockCoordinator {
+    private static let log = Logger(subsystem: "com.jonathan.glance", category: "unlock")
     private let pocController: POCController
     let lockMonitor = LockMonitor()
     let promptMonitor = PasswordPromptMonitor()
@@ -653,6 +655,17 @@ final class FaceUnlockCoordinator {
         requireOverlayScanning: Bool,
         target: ScanTarget
     ) async -> ScanOutcome {
+        if FaceEnrollmentStore.shared.activeIdentities.isEmpty, SecureFaceStore.exists {
+            FaceEnrollmentStore.shared.reload()
+        }
+        let activeCount = FaceEnrollmentStore.shared.activeIdentities.count
+        Self.log.info("Scan started: activeIdentities=\(activeCount, privacy: .public), threshold=\(self.matchThreshold, privacy: .public), minFaceWidth=\(FaceRecognitionPipeline.minimumProminentFaceWidth, privacy: .public), embedder=\(self.pipeline.embedder.modelIdentifier, privacy: .public)")
+        guard activeCount > 0 else {
+            Self.log.warning("Scan aborted: zero active identities (loadFailure=\(FaceEnrollmentStore.shared.loadFailure ?? "none", privacy: .public))")
+            lastOutcome = FaceEnrollmentStore.shared.loadFailure ?? "No active enrolled face found."
+            return .noResolution
+        }
+
         let livenessEnabled = GlanceSettings.shared.livenessChecksEnabled
         let liveness = LivenessAnalyzer()
         liveness.modeProvider = { GlanceSettings.shared.livenessMode }
@@ -670,6 +683,8 @@ final class FaceUnlockCoordinator {
         var lastProcessedFrameID: UInt64?
         /// Throttle target validity checks during unlocked-prompt scans so sysctl/AX doesn't run every 20ms.
         var lastTargetCheck: ContinuousClock.Instant = .now
+        var framesProcessed = 0
+        var detectedFrames = 0
 
         while Date() < deadline, !Task.isCancelled,
               !requireOverlayScanning || NotchOverlayController.shared.phase == .scanning {
@@ -693,6 +708,7 @@ final class FaceUnlockCoordinator {
                 continue
             }
             lastProcessedFrameID = frame.id
+            framesProcessed += 1
 
             let pipeline = self.pipeline
             let previousBoundingBox = lastFaceBoundingBox
@@ -714,6 +730,7 @@ final class FaceUnlockCoordinator {
                 continue
             }
             lastFaceBoundingBox = result.face.normalizedBoundingBox
+            detectedFrames += 1
 
             // Fed regardless of match, so liveness stays a genuinely independent gate rather than one starved by recognition confidence.
             var confirmingCue: LivenessCue?
@@ -722,6 +739,7 @@ final class FaceUnlockCoordinator {
                 switch snapshot.decision {
                 case .denied:
                     // Overrides everything, including a match and any confirmation that already happened.
+                    Self.log.info("Scan denied by liveness: \(snapshot.decision.denialReason ?? "spoof", privacy: .public)")
                     lastOutcome = snapshot.decision.denialReason
                     return .spoofSuspected
                 case .confirmed(let cue):
@@ -738,13 +756,19 @@ final class FaceUnlockCoordinator {
 
             if let matched {
                 wrongFaceStartedAt = nil
+                if readyMatch == nil {
+                    Self.log.info("Matched frame: centroid=\(matched.centroidSimilarity, privacy: .public), maxSample=\(matched.maxSampleSimilarity, privacy: .public), livenessConfirmed=\(livenessConfirmed, privacy: .public), boost=\(result.usedLowLightBoost, privacy: .public)")
+                }
                 readyMatch = matched
             } else {
                 readyMatch = nil
                 if wrongFaceStartedAt == nil {
                     wrongFaceStartedAt = .now
+                    let topScore = scored.first?.centroidSimilarity ?? -1
+                    Self.log.info("Unmatched face frame: topCentroid=\(topScore, privacy: .public), threshold=\(self.matchThreshold, privacy: .public), boost=\(result.usedLowLightBoost, privacy: .public)")
                 }
                 if ContinuousClock.now - wrongFaceStartedAt! >= wrongFaceGraceDuration {
+                    Self.log.info("Scan resolved as consistentlyWrongFace")
                     return .consistentlyWrongFace
                 }
             }
@@ -779,6 +803,7 @@ final class FaceUnlockCoordinator {
 
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
+        Self.log.info("Scan ended without resolution: frames=\(framesProcessed, privacy: .public), detected=\(detectedFrames, privacy: .public), livenessConfirmed=\(livenessConfirmed, privacy: .public), hadMatch=\(readyMatch != nil, privacy: .public)")
         return .noResolution
     }
 }

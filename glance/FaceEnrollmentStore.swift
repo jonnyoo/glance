@@ -205,6 +205,8 @@ final class FaceEnrollmentStore {
         }
         try SecureFaceStore.save(updated)
         identities = updated
+        hasLoadedSuccessfully = true
+        loadFailure = nil
         return committed
     }
 
