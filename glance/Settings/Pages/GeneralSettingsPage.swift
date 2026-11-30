@@ -125,6 +125,14 @@ struct GeneralSettingsPage: View {
                         GlanceToggle(isOn: $settings.hapticFeedbackEnabled)
                     }
                     SettingsGroupDivider()
+                    SettingsRowContent(
+                        title: "Sound feedback",
+                        subtitle: "Play a subtle chime when unlocking sudo or system prompts.",
+                        subtitleMaxWidth: SettingsMetrics.rowSubtitleMaxWidth
+                    ) {
+                        GlanceToggle(isOn: $settings.soundFeedbackEnabled)
+                    }
+                    SettingsGroupDivider()
                     SettingsSteppedSliderRowContent(
                         title: "Face detection duration",
                         valueLabel: "\(settings.faceDetectionSeconds)s",

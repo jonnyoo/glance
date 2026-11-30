@@ -41,6 +41,8 @@ struct NotchOverlayView: View {
     /// Mirrors "phase is `.success`", not the phase itself, so the flip can be delayed
     /// (`minimalLockUnlockDelay`) and held open across the collapse.
     @State private var isMinimalLockOpen = false
+    /// Mirrors "phase is `.failure`" and holds across `.collapsing` like `isMinimalLockOpen`.
+    @State private var isMinimalFailure = false
     /// The pending delayed unlock, if any.
     @State private var lockUnlockTask: Task<Void, Never>?
 
@@ -225,6 +227,8 @@ struct NotchOverlayView: View {
             MinimalUnlockView(
                 media: controller.media,
                 isUnlocked: isMinimalLockOpen,
+                scanContext: controller.scanContext,
+                isFailure: isMinimalFailure,
                 // The notch's flare eats `topRadius` before any real black starts.
                 edgeInset: NotchGeometry.minimalContentEdgeInset
                     + (style == .notch ? topRadius : 0),
@@ -409,16 +413,23 @@ struct NotchOverlayView: View {
     /// already animated.
     private func updateMinimalLock() {
         let shouldOpen: Bool
+        let shouldFail: Bool
         switch controller.phase {
         case .success:
             shouldOpen = true
-        case .collapsing:
-            // Hold whatever it currently is — re-locking now would read as undoing the unlock.
-            return
-        case .closed, .scanning, .failure, .onboarding:
+            shouldFail = false
+        case .failure:
             shouldOpen = false
+            shouldFail = true
+        case .collapsing:
+            // Hold whatever it currently is — resetting now would flicker mid-collapse.
+            return
+        case .closed, .scanning, .onboarding:
+            shouldOpen = false
+            shouldFail = false
         }
 
+        isMinimalFailure = shouldFail
         lockUnlockTask?.cancel()
         lockUnlockTask = nil
         guard shouldOpen != isMinimalLockOpen else { return }

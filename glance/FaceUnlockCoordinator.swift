@@ -7,6 +7,7 @@
 //  Known limitation: LivenessAnalyzer defeats a photo but not a replayed video (real non-rigid motion looks live) — a successful spoof types the real macOS password.
 //
 
+import AppKit
 import Foundation
 import CoreGraphics
 import Observation
@@ -360,7 +361,10 @@ final class FaceUnlockCoordinator {
 
         let showsUI = self.showsUI
         if showsUI {
-            NotchOverlayController.shared.present(autoTimeout: true) { [weak self] in
+            NotchOverlayController.shared.present(
+                autoTimeout: true,
+                context: prompt.kind.scanContext
+            ) { [weak self] in
                 guard let self else { return }
                 Task { @MainActor [weak self] in
                     guard let self else { return }
@@ -399,6 +403,7 @@ final class FaceUnlockCoordinator {
         switch outcome {
         case .matched:
             activeUnlockedPrompt = nil
+            playUnlockChimeIfEnabled()
             if showsUI {
                 NotchOverlayController.shared.finish(success: true)
             }
@@ -515,7 +520,7 @@ final class FaceUnlockCoordinator {
 
         let showsUI = self.showsUI
         if showsUI {
-            NotchOverlayController.shared.beginScanning()
+            NotchOverlayController.shared.beginScanning(context: .lockScreen)
         }
         statusMessage = "Looking for your face…"
 
@@ -615,6 +620,13 @@ final class FaceUnlockCoordinator {
         case .targetLost:
             break
         }
+    }
+
+    private func playUnlockChimeIfEnabled() {
+        guard GlanceSettings.shared.soundFeedbackEnabled,
+              let chime = NSSound(named: NSSound.Name("Tink")) else { return }
+        chime.volume = 0.35
+        chime.play()
     }
 
     private enum ScanTarget {
@@ -768,5 +780,14 @@ final class FaceUnlockCoordinator {
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
         return .noResolution
+    }
+}
+
+private extension PasswordPromptKind {
+    var scanContext: NotchOverlayController.ScanContext {
+        switch self {
+        case .terminalSudo: return .terminalSudo
+        case .systemDialog: return .systemDialog
+        }
     }
 }

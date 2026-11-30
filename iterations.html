@@ -170,6 +170,32 @@
 
     <main class="timeline">
       <!-- ITERATION_CARDS_START -->
+      <article class="card" id="iteration-4">
+        <div class="card-header">
+          <div class="card-title-group">
+            <span class="iter-badge">Iteration 4</span>
+            <h2>Context-Aware Notch Glyphs &amp; Optional Sound Feedback</h2>
+          </div>
+          <div class="status-group">
+            <span class="status-pill">Universal Release Built</span>
+            <span class="status-pill">Liveness Selftest Passed</span>
+          </div>
+        </div>
+        <p class="summary">
+          Gives the Minimal notch/pill overlay instant visual context for what Glance is unlocking (<code>lock.fill</code> for Lock Screen, <code>terminal.fill</code> → <code>checkmark.circle.fill</code> for Terminal <code>sudo</code>, and <code>key.fill</code> for System Dialogs, plus dedicated failure glyphs) alongside an opt-in chime for unlocked-screen prompt unlocks.
+        </p>
+        <div class="details-grid">
+          <ul>
+            <li>Added <code>NotchOverlayController.ScanContext</code> (<code>.lockScreen</code>, <code>.terminalSudo</code>, <code>.systemDialog</code>) and persisted <code>scanContext</code> into <code>beginScanning(context:)</code> and <code>present(styleOverride:autoTimeout:context:onRetry:)</code>.</li>
+            <li>Extended <code>MinimalUnlockView</code> and <code>NotchOverlayView</code> with context-aware scanning, unlocked, and failure SF Symbols (held cleanly across collapse transitions).</li>
+            <li>Added opt-in <code>soundFeedbackEnabled</code> (default <code>false</code>) in <code>GlanceSettings</code>, exposed a <strong>Sound feedback</strong> toggle in <code>GeneralSettingsPage</code>, and played a subtle <code>Tink</code> chime on successful unlocked-screen prompt matches in <code>FaceUnlockCoordinator</code>.</li>
+          </ul>
+        </div>
+        <div class="meta">
+          <span><strong>Files:</strong> <code>NotchOverlayController.swift</code>, <code>MinimalUnlockView.swift</code>, <code>NotchOverlayView.swift</code>, <code>GlanceSettings.swift</code>, <code>GeneralSettingsPage.swift</code>, <code>FaceUnlockCoordinator.swift</code></span>
+        </div>
+      </article>
+
       <article class="card" id="iteration-3">
         <div class="card-header">
           <div class="card-title-group">
