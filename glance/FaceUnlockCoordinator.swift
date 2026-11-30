@@ -344,6 +344,12 @@ final class FaceUnlockCoordinator {
             if showsUI {
                 await NotchOverlayController.shared.collapse()
             }
+        case .injectionFailed:
+            activeUnlockedPrompt = nil
+            statusMessage = pocController.statusMessage
+            if showsUI {
+                NotchOverlayController.shared.finish(success: false)
+            }
         }
     }
 
@@ -477,6 +483,11 @@ final class FaceUnlockCoordinator {
             } else {
                 scheduleAutoRetryIfEnabled(after: headlessRetryDelay)
             }
+        case .injectionFailed:
+            statusMessage = pocController.statusMessage
+            if showsUI {
+                NotchOverlayController.shared.finish(success: false)
+            }
         }
     }
 
@@ -509,6 +520,7 @@ final class FaceUnlockCoordinator {
         case spoofSuspected
         case noResolution
         case targetLost
+        case injectionFailed
     }
 
     /// Recognition and liveness run concurrently and each latches when it succeeds, so unlock fires the moment the second lands;
@@ -619,11 +631,21 @@ final class FaceUnlockCoordinator {
                 lastOutcome = "Matched \(readyMatch.identity.name) at \(String(format: "%.3f", readyMatch.centroidSimilarity)), \(livenessNote)."
                 switch target {
                 case .lockScreen:
-                    await pocController.injectStoredPassword(requireAuthoritativeLock: true)
+                    let injected = await pocController.injectStoredPassword(requireAuthoritativeLock: true)
+                    if !injected {
+                        lastOutcome = pocController.statusMessage
+                        return .injectionFailed
+                    }
                     return .matched
                 case .unlockedPrompt(let prompt):
                     let injected = await pocController.injectStoredPassword(for: prompt)
-                    return injected ? .matched : .targetLost
+                    if injected { return .matched }
+                    let stillValid = await Task.detached(priority: .userInitiated) {
+                        PasswordPromptMonitor.isPromptStillValid(prompt)
+                    }.value
+                    if !stillValid { return .targetLost }
+                    lastOutcome = pocController.statusMessage
+                    return .injectionFailed
                 }
             }
 
