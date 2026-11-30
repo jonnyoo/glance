@@ -164,11 +164,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let statusLineItem = NSMenuItem(title: coordinator.menuBarStatusLine, action: nil, keyEquivalent: "")
         statusLineItem.isEnabled = false
+        let accessibilityTrusted = KeystrokeInjector.isAccessibilityTrusted()
         let statusSymbol = !coordinator.isEnabled
             ? "eye.slash"
-            : (coordinator.isPaused ? "pause.circle.fill" : "faceid")
+            : (coordinator.isPaused
+                ? "pause.circle.fill"
+                : (accessibilityTrusted ? "faceid" : "exclamationmark.triangle.fill"))
         statusLineItem.image = NSImage(systemSymbolName: statusSymbol, accessibilityDescription: nil)
         menu.addItem(statusLineItem)
+
+        if !accessibilityTrusted {
+            let permissionItem = NSMenuItem(
+                title: "Grant Accessibility Permission…",
+                action: #selector(openAccessibilitySettings),
+                keyEquivalent: ""
+            )
+            permissionItem.target = self
+            permissionItem.image = NSImage(systemSymbolName: "hand.raised.fill", accessibilityDescription: nil)
+            menu.addItem(permissionItem)
+        }
 
         if let lastLine = coordinator.menuBarLastAttemptLine {
             let lastItem = NSMenuItem(title: lastLine, action: nil, keyEquivalent: "")
@@ -211,6 +225,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func resumeFaceUnlock() {
         environment.faceUnlockCoordinator.resumeFromPause()
         updateStatusBarAppearance()
+    }
+
+    @objc private func openAccessibilitySettings() {
+        KeystrokeInjector.promptForAccessibility()
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     /// First-run gate: onboarding lives entirely in the notch, so this stays accessory. Called once at launch if onboarding

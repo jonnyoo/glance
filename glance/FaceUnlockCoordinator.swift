@@ -63,6 +63,9 @@ final class FaceUnlockCoordinator {
             let formatted = DateFormatter.localizedString(from: pausedUntil, dateStyle: .none, timeStyle: .short)
             return "Status: Paused until \(formatted)"
         }
+        if !KeystrokeInjector.isAccessibilityTrusted() {
+            return "Status: Needs Accessibility Permission"
+        }
         return "Status: Active"
     }
 
@@ -618,7 +621,16 @@ final class FaceUnlockCoordinator {
         case .noResolution:
             activityLog.record(target: activityTarget, outcomeLabel: "No face detected", succeeded: false)
         case .injectionFailed:
-            activityLog.record(target: activityTarget, outcomeLabel: "Password entry failed", succeeded: false)
+            if !KeystrokeInjector.isAccessibilityTrusted() {
+                activityLog.record(
+                    target: activityTarget,
+                    outcomeLabel: "Accessibility permission needed",
+                    succeeded: false,
+                    detail: "Re-enable in Privacy & Security"
+                )
+            } else {
+                activityLog.record(target: activityTarget, outcomeLabel: "Password entry failed", succeeded: false)
+            }
         case .targetLost:
             break
         }
@@ -785,17 +797,26 @@ final class FaceUnlockCoordinator {
                 case .lockScreen:
                     let injected = await pocController.injectStoredPassword(requireAuthoritativeLock: true)
                     if !injected {
+                        Self.log.error("Lock screen injection failed: \(self.pocController.statusMessage, privacy: .public)")
                         lastOutcome = pocController.statusMessage
                         return .injectionFailed
                     }
+                    Self.log.info("Lock screen unlock succeeded")
                     return .matched
                 case .unlockedPrompt(let prompt):
                     let injected = await pocController.injectStoredPassword(for: prompt)
-                    if injected { return .matched }
+                    if injected {
+                        Self.log.info("Prompt unlock succeeded")
+                        return .matched
+                    }
                     let stillValid = await Task.detached(priority: .userInitiated) {
                         PasswordPromptMonitor.isPromptStillValid(prompt)
                     }.value
-                    if !stillValid { return .targetLost }
+                    if !stillValid {
+                        Self.log.info("Prompt dismissed before injection completed")
+                        return .targetLost
+                    }
+                    Self.log.error("Prompt injection failed: \(self.pocController.statusMessage, privacy: .public)")
                     lastOutcome = pocController.statusMessage
                     return .injectionFailed
                 }
@@ -803,7 +824,10 @@ final class FaceUnlockCoordinator {
 
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
-        Self.log.info("Scan ended without resolution: frames=\(framesProcessed, privacy: .public), detected=\(detectedFrames, privacy: .public), livenessConfirmed=\(livenessConfirmed, privacy: .public), hadMatch=\(readyMatch != nil, privacy: .public)")
+        let endReason = Task.isCancelled
+            ? "cancelled"
+            : (Date() >= deadline ? "deadline" : "overlayPhase=\(NotchOverlayController.shared.phase)")
+        Self.log.info("Scan ended without resolution (\(endReason, privacy: .public)): frames=\(framesProcessed, privacy: .public), detected=\(detectedFrames, privacy: .public), livenessConfirmed=\(livenessConfirmed, privacy: .public), hadMatch=\(readyMatch != nil, privacy: .public)")
         return .noResolution
     }
 }
