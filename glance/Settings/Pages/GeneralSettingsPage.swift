@@ -150,6 +150,59 @@ struct GeneralSettingsPage: View {
                     )
                 }
             }
+
+            recentActivitySection()
+        }
+    }
+
+    private func recentActivitySection() -> some View {
+        let entries = Array(coordinator.activityLog.entries.prefix(6))
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                SettingsSectionTitle(text: "Recent activity")
+                Spacer()
+                if !coordinator.activityLog.entries.isEmpty {
+                    Button("Clear") {
+                        coordinator.activityLog.clear()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(GlanceTheme.accent)
+                }
+            }
+
+            SettingsGroup {
+                if entries.isEmpty {
+                    SettingsRowContent(
+                        title: "No attempts recorded yet",
+                        subtitle: "Lock screen, sudo, and dialog unlock outcomes appear here during this session.",
+                        subtitleMaxWidth: SettingsMetrics.rowSubtitleMaxWidth
+                    ) {
+                        EmptyView()
+                    }
+                } else {
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                        if index > 0 {
+                            SettingsGroupDivider()
+                        }
+                        SettingsRowContent(
+                            title: entry.target.title,
+                            subtitle: entry.detail.map { "\(entry.outcomeLabel) · \($0)" } ?? entry.outcomeLabel
+                        ) {
+                            HStack(spacing: 6) {
+                                Text(entry.timestamp, style: .time)
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(SettingsMetrics.textTertiary)
+                                Image(systemName: entry.succeeded ? "checkmark.circle.fill" : "xmark.circle.fill")
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(entry.succeeded ? Color.green : SettingsMetrics.textTertiary)
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingsCaption(text: "In-memory only — cleared automatically when Glance quits.")
         }
     }
 

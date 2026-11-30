@@ -19,6 +19,7 @@ final class FaceUnlockCoordinator {
     let promptMonitor = PasswordPromptMonitor()
     let camera = CameraManager()
     let pipeline = FaceRecognitionPipeline()
+    let activityLog = UnlockActivityLog()
 
     /// Persisted via GlanceSettings. Setting to false cancels any in-flight scan and disarms the overlay immediately.
     var isEnabled: Bool {
@@ -91,7 +92,8 @@ final class FaceUnlockCoordinator {
             lastOutcomeAt = lastOutcome == nil ? nil : Date()
         }
     }
-    private(set) var lastOutcomeAt: Date?
+    private var lastOutcomeAt: Date?
+    private var lastMatchUsedLowLightBoost = false
 
     private var hasArmedForCurrentLock = false
     /// One-shot per lock session — an auto-retry that could itself auto-retry would loop the camera for the whole lock session.
@@ -365,7 +367,7 @@ final class FaceUnlockCoordinator {
                     let canRetry = await Task.detached(priority: .userInitiated) {
                         PasswordPromptMonitor.isPromptStillValid(prompt)
                     }.value
-                    guard canRetry, !LockMonitor.isScreenActuallyLocked(), self.isEnabled else {
+                    guard canRetry, !LockMonitor.isScreenActuallyLocked(), self.isEffectivelyEnabled else {
                         await NotchOverlayController.shared.collapse()
                         return
                     }
@@ -392,6 +394,7 @@ final class FaceUnlockCoordinator {
 
         guard generation == scanGeneration else { return }
         camera.stop()
+        recordActivity(target: .unlockedPrompt(prompt), outcome: outcome)
 
         switch outcome {
         case .matched:
@@ -526,6 +529,7 @@ final class FaceUnlockCoordinator {
         guard generation == scanGeneration else { return }
 
         camera.stop()
+        recordActivity(target: .lockScreen, outcome: outcome)
 
         switch outcome {
         case .matched:
@@ -582,6 +586,34 @@ final class FaceUnlockCoordinator {
                 guard NotchOverlayController.shared.phase == .closed else { return }
             }
             self.startScanCycle()
+        }
+    }
+
+    private func recordActivity(target: ScanTarget, outcome: ScanOutcome) {
+        let activityTarget: UnlockActivityTarget = switch target {
+        case .lockScreen:
+            .lockScreen
+        case .unlockedPrompt(let prompt):
+            switch prompt.kind {
+            case .terminalSudo: .terminalSudo
+            case .systemDialog: .systemDialog
+            }
+        }
+
+        switch outcome {
+        case .matched:
+            let detail = lastMatchUsedLowLightBoost ? "Low-light boost" : nil
+            activityLog.record(target: activityTarget, outcomeLabel: "Unlocked", succeeded: true, detail: detail)
+        case .consistentlyWrongFace:
+            activityLog.record(target: activityTarget, outcomeLabel: "Face not recognized", succeeded: false)
+        case .spoofSuspected:
+            activityLog.record(target: activityTarget, outcomeLabel: "Liveness check failed", succeeded: false)
+        case .noResolution:
+            activityLog.record(target: activityTarget, outcomeLabel: "No face detected", succeeded: false)
+        case .injectionFailed:
+            activityLog.record(target: activityTarget, outcomeLabel: "Password entry failed", succeeded: false)
+        case .targetLost:
+            break
         }
     }
 
@@ -710,6 +742,7 @@ final class FaceUnlockCoordinator {
                 let livenessNote = livenessEnabled
                     ? (confirmingCue.map { "live via \($0.title)" } ?? "liveness clear")
                     : "liveness off"
+                lastMatchUsedLowLightBoost = result.usedLowLightBoost
                 let boostNote = result.usedLowLightBoost ? ", low-light boost" : ""
                 lastOutcome = "Matched \(readyMatch.identity.name) at \(String(format: "%.3f", readyMatch.centroidSimilarity)), \(livenessNote)\(boostNote)."
                 switch target {
