@@ -245,17 +245,26 @@ struct SelectCameraStepView: View {
 struct EnrollStepView: View {
     let controller: OnboardingController
     @Environment(\.notchPanelStyle) private var style
+    @State private var hasAppeared = false
+
+    /// Text and grey ring are on screen (and sharp).
+    private var introShown: Bool { hasAppeared && controller.guideVisible }
+
+    /// The idle animation fills the ring until the camera is ready to take its place.
+    private var showsIdleAnimation: Bool { introShown && !controller.cameraRevealed }
 
     var body: some View {
-        VStack(spacing: 0) {
+        ZStack(alignment: .top) {
             cameraCluster
                 .padding(.top, cameraTopPadding)
-            Spacer(minLength: 8)
+
             instructionLabel
                 .padding(.horizontal, OnboardingMetrics.enrollInstructionHorizontalPadding)
                 .padding(.bottom, OnboardingMetrics.enrollInstructionBottomPadding)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { hasAppeared = true }
         .overlay(alignment: .topTrailing) {
             if showsCloseButton {
                 EnrollmentCloseButton {
@@ -281,19 +290,73 @@ struct EnrollStepView: View {
         ZStack {
             EnrollmentRingView(controller: controller)
 
+            // Fills the ring while the camera starts up in the background, then blurs away
+            // as the camera blurs in to take its place. Layered under the grey ring, so the
+            // ring always reads on top of the video's edges.
+            ZStack {
+                if showsIdleAnimation {
+                    LoopingVideoView(resourceName: "idleanimation2")
+                        .frame(
+                            width: OnboardingMetrics.enrollIdleAnimationSize,
+                            height: OnboardingMetrics.enrollIdleAnimationSize
+                        )
+                        // Round, so nothing pokes out past the ring that sits over its edge.
+                        .clipShape(Circle())
+                        .transition(.modifier(
+                            active: BlurFade(radius: OnboardingMetrics.enrollIdleAnimationBlurOut, opacity: 0),
+                            identity: BlurFade(radius: 0, opacity: 1)
+                        ))
+                }
+            }
+            .animation(
+                .easeOut(
+                    duration: showsIdleAnimation
+                        ? OnboardingMetrics.enrollIntroBlurIn
+                        : OnboardingMetrics.enrollIdleAnimationFadeOut
+                ),
+                value: showsIdleAnimation
+            )
+
+            // Marks where the camera sits from the very first frame (around the idle
+            // animation), then blurs away as the ticks take over once center is captured.
+            Circle()
+                .stroke(GlanceTheme.surfaceRaised, lineWidth: OnboardingMetrics.enrollPlaceholderRingWidth)
+                .frame(
+                    width: OnboardingMetrics.enrollPlaceholderRingDiameter,
+                    height: OnboardingMetrics.enrollPlaceholderRingDiameter
+                )
+                .blur(radius: introShown && !controller.ticksRevealed ? 0 : OnboardingMetrics.enrollPlaceholderRingBlurOut)
+                .opacity(introShown && !controller.ticksRevealed ? 1 : 0)
+                .animation(
+                    .easeOut(duration: OnboardingMetrics.enrollPlaceholderRingFadeOut),
+                    value: controller.ticksRevealed
+                )
+                .animation(.easeOut(duration: OnboardingMetrics.enrollIntroBlurIn), value: introShown)
+
             CameraPreviewView(session: controller.camera.session, faces: [])
                 .frame(
                     width: OnboardingMetrics.cameraCircleDiameter,
                     height: OnboardingMetrics.cameraCircleDiameter
                 )
                 .clipShape(Circle())
+                // Fades in out of a blur as the idle animation blurs away.
+                .blur(radius: controller.cameraRevealed ? 0 : OnboardingMetrics.enrollRevealBlurRadius)
+                .scaleEffect(controller.cameraRevealed ? 1 : OnboardingMetrics.enrollRevealStartScale)
+                .opacity(controller.cameraRevealed ? 1 : 0)
+                .animation(
+                    .easeOut(duration: OnboardingMetrics.enrollRevealCameraFadeIn)
+                        .delay(OnboardingMetrics.enrollRevealCameraDelay),
+                    value: controller.cameraRevealed
+                )
+                // Finish: blurs away as it fades, mirroring how it arrived.
+                .blur(radius: controller.cameraPreviewVisible ? 0 : OnboardingMetrics.enrollRevealBlurRadius)
                 .opacity(controller.cameraPreviewVisible ? 1 : 0)
                 .animation(
                     .easeInOut(duration: OnboardingMetrics.previewFadeOut),
                     value: controller.cameraPreviewVisible
                 )
                 .overlay {
-                    if controller.isTooFar && controller.cameraPreviewVisible && !controller.showCheckmark {
+                    if controller.isTooFar && controller.cameraRevealed && controller.cameraPreviewVisible && !controller.showCheckmark {
                         EnrollmentTooFarChevron()
                             .transition(.opacity)
                     }
@@ -301,8 +364,11 @@ struct EnrollStepView: View {
                 .animation(.easeInOut(duration: 0.2), value: controller.isTooFar)
 
             if controller.showCheckmark {
-                AnimatedCheckmark(color: GlanceTheme.accent, lineWidth: 8)
-                    .frame(width: 70, height: 59)
+                AnimatedCheckmark(color: GlanceTheme.accent, lineWidth: OnboardingMetrics.completionCheckmarkLineWidth)
+                    .frame(
+                        width: OnboardingMetrics.completionCheckmarkSize.width,
+                        height: OnboardingMetrics.completionCheckmarkSize.height
+                    )
                     .transition(.opacity)
                     .padding(.top, 4)
             }
@@ -323,15 +389,26 @@ struct EnrollStepView: View {
             .id(controller.enrollmentInstruction)
             .transition(.opacity)
             .animation(.easeInOut(duration: 0.2), value: controller.enrollmentInstruction)
-            .opacity(controller.guideVisible ? 1 : 0)
+            .blur(radius: introShown ? 0 : OnboardingMetrics.enrollIntroBlurRadius)
+            .opacity(introShown ? 1 : 0)
             .animation(
-                .easeInOut(
-                    duration: controller.guideVisible
-                        ? OnboardingMetrics.enrollInstructionFadeIn
+                .easeOut(
+                    duration: introShown
+                        ? OnboardingMetrics.enrollIntroBlurIn
                         : OnboardingMetrics.enrollInstructionFadeOut
                 ),
-                value: controller.guideVisible
+                value: introShown
             )
+    }
+}
+
+/// Blur + fade as one transition state, for views that should arrive and leave soft.
+private struct BlurFade: ViewModifier {
+    let radius: CGFloat
+    let opacity: Double
+
+    func body(content: Content) -> some View {
+        content.blur(radius: radius).opacity(opacity)
     }
 }
 

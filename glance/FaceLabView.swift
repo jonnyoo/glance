@@ -169,7 +169,7 @@ struct FaceLabView: View {
                         Text("Embedding: \(result.embedding.count) numbers")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        // Calibration aid for onboarding's pose gating (see OnboardingController's poseMatches).
+                        // Calibration aid for onboarding's pose gating (see OnboardingController's `bucket(yaw:pitch:)`).
                         Text("Yaw: \(yawPitchString(result.face.yaw))  Pitch: \(yawPitchString(result.face.pitch))")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)

@@ -63,28 +63,19 @@ enum OnboardingStep: String, CaseIterable {
     }
 }
 
-/// A single guided head pose captured during enrollment — center plus the
-/// 8 compass directions, in the exact order presented to the user.
+/// One enrollment bucket — center plus the 8 compass directions. Center is captured
+/// first (it calibrates the user's neutral pose); the 8 directions then fill in any order.
 enum EnrollmentPose: Int, CaseIterable {
     case center, left, topLeft, top, topRight, right, bottomRight, bottom, bottomLeft
 
-    enum YawBand { case left, none, right }
-    enum PitchBand { case up, none, down }
+    /// The 8 ring sectors, clockwise starting from left.
+    static let directional: [EnrollmentPose] = allCases.filter { $0 != .center }
 
-    var yawBand: YawBand {
-        switch self {
-        case .left, .topLeft, .bottomLeft: return .left
-        case .right, .topRight, .bottomRight: return .right
-        case .center, .top, .bottom: return .none
-        }
-    }
-
-    var pitchBand: PitchBand {
-        switch self {
-        case .top, .topLeft, .topRight: return .up
-        case .bottom, .bottomLeft, .bottomRight: return .down
-        case .center, .left, .right: return .none
-        }
+    /// Unit vector for this sector in the ring's frame (x right, y up). `nil` for center.
+    var unitVector: SIMD2<Float>? {
+        guard let compassAngle else { return nil }
+        let radians = Float(compassAngle * .pi / 180)
+        return SIMD2(sin(radians), cos(radians))
     }
 
     /// Compass angle (0 = up, clockwise) this pose's ring sector is centered
@@ -101,29 +92,6 @@ enum EnrollmentPose: Int, CaseIterable {
         case .bottomRight: return 135
         case .bottom: return 180
         case .bottomLeft: return 225
-        }
-    }
-
-    var instruction: String {
-        switch self {
-        case .center: return "Look straight at the camera"
-        case .left: return "Turn your head slightly left"
-        case .topLeft: return "Turn your head to the top left"
-        case .top: return "Turn your head slightly up"
-        case .topRight: return "Turn your head to the top right"
-        case .right: return "Turn your head slightly right"
-        case .bottomRight: return "Turn your head to the bottom right"
-        case .bottom: return "Turn your head slightly down"
-        case .bottomLeft: return "Turn your head to the bottom left"
-        }
-    }
-
-    /// Relaxes this pose's yaw/pitch bands — same knob as `stallWidenFactor`, so >1 is easier.
-    var matchLeniency: Float {
-        switch self {
-        case .bottomLeft, .bottomRight: return 1.5
-        case .bottom: return 1.2
-        default: return 1
         }
     }
 
@@ -156,7 +124,7 @@ final class OnboardingController {
     let camera = CameraManager()
     let pipeline = FaceRecognitionPipeline()
     private let store = FaceEnrollmentStore.shared
-    private let sweepWindow = EnrollmentSweepWindowController()
+    private let sweepWindow = IntroSweepWindowController()
 
     /// Persists the resume point for a true first-run flow on every step change, so
     /// `AppDelegate` can drop a relaunched, mid-onboarding user back where they left off.
@@ -206,8 +174,7 @@ final class OnboardingController {
     private var hasPlayedIntroSweep = false
 
     /// Plays the intro screen's one-time light sweep — ribbons pouring out of the notch
-    /// (`IntroNotchSweep`) — full-screen via the same `sweepWindow` guided enrollment
-    /// uses. No-op after the first call this session.
+    /// (`IntroNotchSweep`) — full-screen in its own click-through panel. No-op after the first call this session.
     func playIntroSweepIfNeeded() {
         guard !hasPlayedIntroSweep else { return }
         hasPlayedIntroSweep = true
@@ -373,40 +340,89 @@ final class OnboardingController {
 
     // MARK: - Enrollment
 
-    /// 9 poses x 2 samples = 18 total, enough for a stable template without overlong holds.
+    /// 9 buckets x 2 samples = 18 total — the same composition the match threshold was
+    /// calibrated against, so the averaged template keeps the same shape.
     private let samplesPerPose = 2
-    /// Consecutive matching frames required before a capture fires — debounces a lucky
-    /// frame near a pose boundary.
-    private let requiredMatchStreak = 3
-    /// Wait this long after yaw/pitch matches before samples count, so the user has
-    /// settled into the turn rather than being captured mid-motion.
-    private let poseHoldDuration: Duration = .milliseconds(500)
     /// Permissive floor for Vision's capture-quality score (no fixed universal cutoff) —
-    /// better to accept a mediocre sample than stall the whole flow.
+    /// better to accept a mediocre sample than stall the whole flow. Vision's score
+    /// already penalises motion blur, which is what lets steadiness replace a hold timer.
     private let qualityFloor: Float = 0.2
-    /// Hold off accepting captures this long once the camera comes up, so the first
-    /// samples aren't taken mid-blink. Detection still runs during this window.
-    private let initialCaptureDelay: Duration = .seconds(1.5)
-    /// Enrollment wants a closer face than unlock's bystander cutoff
-    private var enrollmentMinimumFaceWidth: Float {
-        max(FaceRecognitionPipeline.minimumProminentFaceWidth, 0.2)
-    }
+    /// Once the camera fades in, wait this long before capturing anything, so people get a
+    /// moment to see themselves and settle. Detection (and its prompts) still run meanwhile.
+    private let initialCaptureDelay: Duration = .seconds(2)
+    /// The opening "Look Center" title stays alone on screen at least this long, while the
+    /// camera spins up behind it.
+    private let titleHoldDuration: Duration = .milliseconds(1200)
+    /// If the camera still hasn't produced a frame by then, reveal anyway rather than strand
+    /// the user on the title.
+    private let cameraRevealTimeout: Duration = .seconds(5)
+    /// Shown alone at the start, then as the center instruction once the camera is up.
+    static let centerInstruction = "Look Center"
 
-    // Pose-matching bands, in radians. Yaw: left turn is positive, matching the mirrored
-    // preview. Pitch's sign is the opposite of the initial guess — see `pitchMatches` below.
-    private let yawInnerThreshold: Float = 0.24
-    private let yawCenterTolerance: Float = 0.18
-    private let yawOuterCap: Float = 0.51
-    private let pitchInnerThreshold: Float = 0.17
-    private let pitchCenterTolerance: Float = 0.15
-    private let pitchOuterCap: Float = 0.37
-    /// If a pose takes longer than this, matching bands widen by `stallWidenFactor` so an
-    /// unusual camera angle can't permanently strand the user.
+    // Enrollment distance — fixed, deliberately independent of the unlock "Detection
+    // distance" setting so people can enroll from where they actually sit. Frames are
+    // downscaled to 640px for recognition, so ~0.14 of frame width (~90px) is about the
+    // smallest face that still fills ArcFace's 112px aligned crop without upscaling.
+    // Two thresholds (hysteresis) so the box shrinking slightly mid-turn can't flicker
+    // the "move closer" prompt.
+    private let tooFarEnterWidth: Float = 0.14
+    private let tooFarExitWidth: Float = 0.155
+
+    // Head-pose geometry, in radians, as Vision reports it: +yaw is a left turn (matching
+    // the mirrored preview), +pitch is looking down.
+    /// Center is accepted anywhere in this generous window — it isn't "camera-perfect",
+    /// it's the user's natural pose, which every direction is then measured from.
+    private let centerYawWindow: Float = 0.35
+    private let centerPitchWindow: Float = 0.3
+    /// How far from neutral a turn has to go to count toward a sector. Diagonals need the
+    /// same distance along the diagonal, so each axis only needs ~70% of this.
+    private let yawFillDistance: Float = 0.28
+    private let pitchFillDistance: Float = 0.2
+    /// Upward tilts count a little sooner than downward ones. Chin-up is a bigger, less
+    /// controlled motion that people tend to overshoot, so the top sectors fill before
+    /// the head has swung as far.
+    private let pitchUpFillDistance: Float = 0.17
+    /// Absolute caps — past these Vision's landmarks and ArcFace's embedding degrade, and an
+    /// extreme sample would drag the averaged template away from the near-frontal faces
+    /// unlock actually sees. The one limit that stays strict.
+    private let yawOuterCap: Float = 0.7
+    /// Pitch caps are per side: looking up gets more room (~38.5°) than looking down
+    /// (~31.5°), for the same overshoot reason as `pitchUpFillDistance`.
+    private let pitchUpCap: Float = 0.67
+    private let pitchDownCap: Float = 0.55
+    /// Neutral is clamped this many fill distances inside the caps, so every sector stays
+    /// reachable with room to overshoot before "Too far" kicks in.
+    private let neutralClampMargin: Float = 1.25
+    /// A turn counts toward any still-empty sector within this angle of it (cosine of 35°),
+    /// so "roughly top-left" is enough — sector centres are 45° apart.
+    private let sectorCosineThreshold: Float = 0.82
+    /// Head angular speed (rad/s) above which a frame is treated as mid-motion.
+    private let maxSteadySpeed: Float = 0.8
+    /// Frames further apart than this can't measure speed reliably.
+    private let maxSpeedSampleGap: Duration = .milliseconds(300)
+    /// Best-of window: while a sector keeps producing good frames, wait this long and keep
+    /// the sharpest one, rather than taking the first frame that qualifies.
+    private let bestOfWindow: Duration = .milliseconds(250)
+    /// A window must see at least this many qualifying frames over at least `minimumDwell`
+    /// before it can become a sample — one noisy frame (common when the face is small and
+    /// far away) is never enough on its own.
+    private let minimumDwellFrames = 3
+    private let minimumDwell: Duration = .milliseconds(150)
+    /// Head angles are the median of this many recent frames, which removes single-frame
+    /// spikes from Vision's pose estimate without adding noticeable lag.
+    private let poseSmoothingFrames = 5
+    /// Minimum spacing between two samples in the same bucket, so the pair isn't two
+    /// near-identical consecutive frames.
+    private let sameBucketSpacing: Duration = .milliseconds(200)
+    /// Embedding sanity check: every sample after the first must be at least this similar
+    /// to the center samples. Rejects junk frames or someone else leaning into view; well
+    /// below same-person scores even across a turn.
+    private let minimumConsistency: Float = 0.4
+    /// If nothing has been captured for this long, required turn distance relaxes by
+    /// `stallRelaxFactor` so an unusual setup can't permanently strand the user.
     private let stallTimeout: Duration = .seconds(12)
-    private let stallWidenFactor: Float = 1.25
+    private let stallRelaxFactor: Float = 0.85
 
-    private(set) var currentPoseIndex = 0
-    private(set) var capturedForCurrentPose = 0
     private(set) var faceDetected = false
     private(set) var currentYaw: Float?
     private(set) var currentPitch: Float?
@@ -416,6 +432,9 @@ final class OnboardingController {
     /// An extreme head turn is not useful enrollment data. Keep this separate from
     /// `isTooFar`, which describes face distance rather than pose.
     private(set) var excessiveTurn: ExcessiveTurn?
+    /// While center is uncaptured and the head is outside the center window, which way to
+    /// correct — the only feedback center has, since it has no ring sector to point at.
+    private(set) var centerCorrection: CenterCorrection?
     private(set) var enrollmentComplete = false
 
     enum ExcessiveTurn: Equatable {
@@ -435,13 +454,26 @@ final class OnboardingController {
         }
     }
 
+    enum CenterCorrection: Equatable {
+        case turnRight, turnLeft, chinUp, chinDown
+
+        var instruction: String {
+            switch self {
+            case .turnRight: return "Turn your head a little to the right"
+            case .turnLeft: return "Turn your head a little to the left"
+            case .chinUp: return "Raise your chin a little"
+            case .chinDown: return "Lower your chin a little"
+            }
+        }
+    }
+
     /// Sectors already captured — read by EnrollmentRingView to decide which
     /// ticks are lit.
     private(set) var capturedPoses: Set<EnrollmentPose> = []
-    /// Bumped every time `.center` is captured; EnrollmentRingView observes
-    /// this to trigger the whole-ring pulse (center has no sector of its
-    /// own to light).
-    private(set) var centerPulseTick = 0
+    /// False during the opening title — text alone, centered — while the camera starts in
+    /// the background. Flipping it slides the text down and fades the camera in.
+    private(set) var cameraRevealed = false
+    private var revealTask: Task<Void, Never>?
 
     /// Whether pose instructions should be visible in the enroll panel —
     /// false once enrollment completes, ahead of the checkmark sequence.
@@ -449,6 +481,8 @@ final class OnboardingController {
     /// Whether the camera preview should be visible — faded out as part of
     /// the camera-complete sequence.
     private(set) var cameraPreviewVisible = true
+    /// Turns on a beat after `enrollmentComplete` — drives the ticks merging into a ring.
+    private(set) var completionRingVisible = false
     /// Whether the completion checkmark should be drawing/shown.
     private(set) var showCheckmark = false
 
@@ -460,60 +494,98 @@ final class OnboardingController {
         /// Stamped at capture, not at save — samples sit in memory across the naming
         /// (and, on first run, password) step, so a save-time stamp would be wrong.
         let capturedAt: Date
+        /// Head pose at capture — center samples' angles become the neutral pose.
+        let yaw: Float
+        let pitch: Float
     }
     /// Held in memory (not persisted) until the identity has a name; in first-run setup
     /// saving additionally requires the session `finish(password:)` unlocks.
     private var collectedSamples: [CollectedSample] = []
-    private var matchStreak = 0
-    private var isProcessingFrame = false
-    private var poseStartedAt: ContinuousClock.Instant = .now
-    /// Set once in `beginEnrollment()` — not per-pose — so it only holds back the first
-    /// pose rather than pausing again after every later pose change.
-    private var captureReadyAt: ContinuousClock.Instant = .now
-    /// When the current pose first started matching continuously; `nil` while out of band.
-    /// Capture waits `poseHoldDuration` past this instant.
-    private var poseHoldStartedAt: ContinuousClock.Instant?
-
-    var currentPose: EnrollmentPose? {
-        EnrollmentPose(rawValue: currentPoseIndex)
+    private var sampleCounts: [EnrollmentPose: Int] = [:]
+    /// The user's natural head pose, averaged from the center samples — `nil` until center
+    /// is captured. Already clamped so every direction stays reachable inside the caps.
+    private var neutralPose: (yaw: Float, pitch: Float)?
+    /// The best frame seen so far in the current best-of window.
+    private struct PendingCandidate {
+        var sample: CollectedSample
+        let openedAt: ContinuousClock.Instant
+        var frames: Int
     }
+    private var pendingCandidate: PendingCandidate?
+    private var lastCommitAt: [EnrollmentPose: ContinuousClock.Instant] = [:]
+    private var isProcessingFrame = false
+    /// Reset on every committed sample; drives the stall relaxation.
+    private var lastProgressAt: ContinuousClock.Instant = .now
+    /// Set once in `beginEnrollment()` so only the very start is held back.
+    private var captureReadyAt: ContinuousClock.Instant = .now
+
+    private var centerCaptured: Bool { neutralPose != nil }
+
+    /// The tick ring only appears once center is captured — before that there's nothing
+    /// for it to show.
+    var ticksRevealed: Bool { centerCaptured }
 
     /// Copy shown under the camera: pose guidance, a closer-up prompt, or the
     /// completion line.
     var enrollmentInstruction: String {
         if enrollmentComplete { return "Face captured" }
+        guard cameraRevealed else { return Self.centerInstruction }
         if let excessiveTurn { return excessiveTurn.instruction }
         if isTooFar { return "Bring your face closer" }
-        return currentPose?.instruction ?? ""
+        guard centerCaptured else {
+            return centerCorrection?.instruction ?? Self.centerInstruction
+        }
+        return "Slowly move your head\nto fill the circle"
     }
 
     /// Where the head is currently turned, for the ring's live indicator.
     struct HeadTurn: Equatable {
         /// Compass angle (0 = up, clockwise) — same frame as `EnrollmentPose.compassAngle`.
         let angle: Double
-        /// How far the turn has gone toward the current pose's threshold, 0...1.
+        /// How far the turn has gone relative to the fill distance: 1 is exactly far
+        /// enough, larger keeps growing (up to `maxProgress`) so a big turn reads as big.
         let progress: Double
+        /// Past the "Too far" limit — the ring keeps pointing but tips the band red.
+        let isExcessive: Bool
+
+        static let maxProgress: Double = 1.8
     }
 
-    /// Below this fraction of the threshold the direction is mostly sensor noise.
+    /// Below this fraction of the fill distance the direction is mostly sensor noise.
     private let headTurnDeadzone: Double = 0.15
 
-    /// Live head direction, or `nil` when there's nothing to point at. Axes are normalized
-    /// against the current pose's thresholds, so `progress` hits 1 as the pose starts matching.
+    /// Live head direction relative to the neutral pose, or `nil` when there's nothing to
+    /// point at. `progress` hits 1 at the distance a sector needs. Stays on while the turn
+    /// is too far (flagged, and pinned to full length) so the ring can show it in red.
     var headTurn: HeadTurn? {
-        guard step == .enroll, !enrollmentComplete, faceDetected, !isTooFar, excessiveTurn == nil,
-              let pose = currentPose, pose != .center,
-              let yaw = currentYaw, let pitch = currentPitch else { return nil }
+        guard step == .enroll, !enrollmentComplete, faceDetected, !isTooFar,
+              let yaw = currentYaw, let pitch = currentPitch,
+              let turn = turnVector(yaw: yaw, pitch: pitch) else { return nil }
 
-        // Vision inverts both axes vs. the screen: +yaw turns left, +pitch looks down.
-        let x = Double(-yaw / (yawInnerThreshold / pose.matchLeniency))
-        let y = Double(-pitch / (pitchInnerThreshold / pose.matchLeniency))
-
-        let magnitude = (x * x + y * y).squareRoot()
+        let magnitude = Double((turn * turn).sum().squareRoot())
         guard magnitude > headTurnDeadzone else { return nil }
 
-        let degrees = atan2(x, y) * 180 / .pi
-        return HeadTurn(angle: degrees < 0 ? degrees + 360 : degrees, progress: min(magnitude, 1))
+        let degrees = atan2(Double(turn.x), Double(turn.y)) * 180 / .pi
+        let isExcessive = excessiveTurn != nil
+        return HeadTurn(
+            angle: degrees < 0 ? degrees + 360 : degrees,
+            progress: isExcessive ? HeadTurn.maxProgress : min(magnitude, HeadTurn.maxProgress),
+            isExcessive: isExcessive
+        )
+    }
+
+    /// Head turn away from neutral in the ring's frame (x right, y up), scaled so length 1
+    /// is exactly the distance a sector needs. `nil` before center has set neutral.
+    private func turnVector(yaw: Float, pitch: Float) -> SIMD2<Float>? {
+        guard let neutralPose else { return nil }
+        let relax = ContinuousClock.now - lastProgressAt > stallTimeout ? stallRelaxFactor : 1
+        // Vision inverts both axes vs. the screen: +yaw turns left, +pitch looks down.
+        let pitchDelta = pitch - neutralPose.pitch
+        let pitchScale = pitchDelta < 0 ? pitchUpFillDistance : pitchFillDistance
+        return SIMD2(
+            -(yaw - neutralPose.yaw) / (yawFillDistance * relax),
+            -pitchDelta / (pitchScale * relax)
+        )
     }
 
     private enum EnrollFrameOutcome: Sendable {
@@ -524,7 +596,7 @@ final class OnboardingController {
 
     var overallEnrollmentProgress: Double {
         let total = Double(EnrollmentPose.allCases.count * samplesPerPose)
-        let done = Double(currentPoseIndex * samplesPerPose + capturedForCurrentPose)
+        let done = Double(collectedSamples.count)
         return min(done / total, 1.0)
     }
 
@@ -634,7 +706,6 @@ final class OnboardingController {
             // Camera has to stop here; `.enroll` is the only step that owns it.
             resetEnrollmentState()
             camera.stop()
-            sweepWindow.dismiss()
             withAnimation(OnboardingMetrics.stepAnimation) { step = .selectCamera }
         case .liveness:
             // Password and face are already saved; confirming again updates them in
@@ -668,14 +739,21 @@ final class OnboardingController {
     private func resetEnrollmentState() {
         collectedSamples = []
         nameError = nil
-        currentPoseIndex = 0
-        capturedForCurrentPose = 0
+        sampleCounts = [:]
         capturedPoses = []
-        matchStreak = 0
-        poseHoldStartedAt = nil
+        neutralPose = nil
+        pendingCandidate = nil
+        lastCommitAt = [:]
+        poseHistory = []
+        recentPoses = []
         isTooFar = false
         excessiveTurn = nil
+        centerCorrection = nil
         enrollmentComplete = false
+        completionRingVisible = false
+        revealTask?.cancel()
+        revealTask = nil
+        cameraRevealed = false
         guideVisible = false
         cameraPreviewVisible = true
         showCheckmark = false
@@ -687,12 +765,32 @@ final class OnboardingController {
         guideVisible = true
         cameraPreviewVisible = true
         showCheckmark = false
-        poseStartedAt = .now
-        captureReadyAt = .now + initialCaptureDelay
-        poseHoldStartedAt = nil
+        lastProgressAt = .now
+        pendingCandidate = nil
+        poseHistory = []
+        recentPoses = []
         excessiveTurn = nil
-        sweepWindow.present(for: self)
+        centerCorrection = nil
+        cameraRevealed = false
         Task { await camera.start() }
+
+        // Title first, camera behind it; reveal once both the title has had its moment and
+        // the camera is actually delivering frames (so it fades in live, not black).
+        revealTask?.cancel()
+        revealTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let startedAt = ContinuousClock.now
+            try? await Task.sleep(for: titleHoldDuration)
+            while !Task.isCancelled, camera.currentFrame == nil,
+                  ContinuousClock.now - startedAt < cameraRevealTimeout {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            guard !Task.isCancelled, step == .enroll, !enrollmentComplete else { return }
+            cameraRevealed = true
+            captureReadyAt = .now + initialCaptureDelay
+            lastProgressAt = .now
+            revealTask = nil
+        }
     }
 
     /// Tears down everything onboarding spun up: camera, sweep overlay,
@@ -701,6 +799,8 @@ final class OnboardingController {
         // Onboarding's display override ends with onboarding; Face Unlock goes back to the "Display on" setting.
         NotchGeometry.onboardingScreenOverrideID = nil
         stopPermissionsPolling()
+        revealTask?.cancel()
+        revealTask = nil
         camera.stop()
         sweepWindow.dismiss()
     }
@@ -837,12 +937,12 @@ final class OnboardingController {
 
     private func processEnrollFrame() async {
         guard step == .enroll, !enrollmentComplete, !isProcessingFrame,
-              let cameraFrame = camera.currentFrame, let pose = currentPose else { return }
+              let cameraFrame = camera.currentFrame else { return }
         isProcessingFrame = true
         defer { isProcessingFrame = false }
 
         let pipeline = self.pipeline
-        let minimumWidth = enrollmentMinimumFaceWidth
+        let minimumWidth = isTooFar ? tooFarExitWidth : tooFarEnterWidth
         let image = cameraFrame.image
         let outcome = await Task.detached(priority: .userInitiated) {
             do {
@@ -858,131 +958,246 @@ final class OnboardingController {
                 return EnrollFrameOutcome.noFace
             }
         }.value
+        guard step == .enroll, !enrollmentComplete else { return }
 
         switch outcome {
         case .noFace:
+            clearLivePose()
             faceDetected = false
-            currentYaw = nil
-            currentPitch = nil
-            matchStreak = 0
-            poseHoldStartedAt = nil
             isTooFar = false
-            excessiveTurn = nil
-            return
+            // A frame that already qualified is still a good sample.
+            await closeWindow()
         case .tooFar:
+            clearLivePose()
             faceDetected = true
-            currentYaw = nil
-            currentPitch = nil
-            matchStreak = 0
-            poseHoldStartedAt = nil
             isTooFar = true
-            excessiveTurn = nil
-            return
+            await closeWindow()
         case .ready(let result):
-            guard let yaw = result.face.yaw, let pitch = result.face.pitch else {
-                faceDetected = true
-                currentYaw = nil
-                currentPitch = nil
-                matchStreak = 0
-                poseHoldStartedAt = nil
-                isTooFar = false
-                excessiveTurn = nil
+            faceDetected = true
+            isTooFar = false
+            guard let rawYaw = result.face.yaw, let rawPitch = result.face.pitch else {
+                clearLivePose()
+                await closeWindow()
                 return
             }
-            faceDetected = true
+            let now = ContinuousClock.now
+            let speed = headSpeed(yaw: rawYaw, pitch: rawPitch, at: now)
+            let (yaw, pitch) = smoothedPose(yaw: rawYaw, pitch: rawPitch)
             currentYaw = yaw
             currentPitch = pitch
-            isTooFar = false
             excessiveTurn = excessiveTurnDirection(yaw: yaw, pitch: pitch)
-            guard excessiveTurn == nil else {
-                matchStreak = 0
-                poseHoldStartedAt = nil
-                return
-            }
-            await processMatchedEnrollFrame(result, yaw: yaw, pitch: pitch, pose: pose)
+            centerCorrection = centerCaptured ? nil : centerCorrectionDirection(yaw: yaw, pitch: pitch)
+            await considerCandidate(result, yaw: yaw, pitch: pitch, speed: speed, at: now)
         }
     }
 
-    private func processMatchedEnrollFrame(
+    private func clearLivePose() {
+        currentYaw = nil
+        currentPitch = nil
+        excessiveTurn = nil
+        centerCorrection = nil
+        poseHistory = []
+        recentPoses = []
+    }
+
+    private var recentPoses: [(yaw: Float, pitch: Float)] = []
+
+    /// Per-axis median of the last few frames' angles.
+    private func smoothedPose(yaw: Float, pitch: Float) -> (Float, Float) {
+        recentPoses.append((yaw, pitch))
+        if recentPoses.count > poseSmoothingFrames {
+            recentPoses.removeFirst(recentPoses.count - poseSmoothingFrames)
+        }
+        func median(_ values: [Float]) -> Float {
+            let sorted = values.sorted()
+            let mid = sorted.count / 2
+            return sorted.count.isMultiple(of: 2) ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid]
+        }
+        return (median(recentPoses.map(\.yaw)), median(recentPoses.map(\.pitch)))
+    }
+
+    /// Recent head poses, for measuring speed over a short baseline rather than frame to
+    /// frame — Vision's per-frame angle jitter would otherwise read as motion.
+    private var poseHistory: [(yaw: Float, pitch: Float, at: ContinuousClock.Instant)] = []
+    private let speedWindow: Duration = .milliseconds(250)
+    private let minimumSpeedBaseline: Duration = .milliseconds(80)
+
+    /// Head angular speed in rad/s, or `nil` until there's enough history to tell.
+    private func headSpeed(yaw: Float, pitch: Float, at now: ContinuousClock.Instant) -> Float? {
+        if let last = poseHistory.last, now - last.at > maxSpeedSampleGap {
+            poseHistory = []
+        }
+        poseHistory.removeAll { now - $0.at > speedWindow }
+        poseHistory.append((yaw, pitch, now))
+        guard let oldest = poseHistory.first else { return nil }
+        let elapsed = now - oldest.at
+        guard elapsed >= minimumSpeedBaseline else { return nil }
+        return hypot(yaw - oldest.yaw, pitch - oldest.pitch) / Float(elapsed / .seconds(1))
+    }
+
+    /// Feeds one analysed frame into the best-of window. Replaces the old hold timer: a
+    /// frame is usable the moment the head is momentarily steady, and among a sector's
+    /// usable frames the highest-quality one wins.
+    private func considerCandidate(
         _ result: FaceRecognitionResult,
         yaw: Float,
         pitch: Float,
-        pose: EnrollmentPose
+        speed: Float?,
+        at now: ContinuousClock.Instant
     ) async {
-
-        // Detection above still ran; only capture is held back until settled.
-        guard ContinuousClock.now >= captureReadyAt else {
-            matchStreak = 0
-            poseHoldStartedAt = nil
+        // Detection above still ran; only capture is held back — during the title, and for
+        // a moment after the camera appears.
+        guard cameraRevealed, now >= captureReadyAt else {
+            pendingCandidate = nil
             return
         }
 
         let qualityOK = result.quality.map { $0 >= qualityFloor } ?? true
+        let steady = speed.map { $0 <= maxSteadySpeed } ?? false
         // Only a 5-point alignment is reliably canonical; a 2-point/padded-crop fallback
         // isn't accepted toward enrollment.
-        let alignmentOK = result.alignmentTier == .fivePoint
-        let widened = ContinuousClock.now - poseStartedAt > stallTimeout
-        let poseOK = poseMatches(yaw: yaw, pitch: pitch, pose: pose, widened: widened)
-        guard qualityOK, alignmentOK, !isTooFar,
-              excessiveTurnDirection(yaw: yaw, pitch: pitch) == nil, poseOK else {
-            matchStreak = 0
-            poseHoldStartedAt = nil
+        guard qualityOK, steady, result.alignmentTier == .fivePoint, excessiveTurn == nil,
+              let bucket = bucket(yaw: yaw, pitch: pitch),
+              isConsistentWithCenter(result.embedding) else {
+            // Leaving the sector (or blurring) closes the window — kept only if it dwelled.
+            await closeWindow()
             return
         }
 
-        if poseHoldStartedAt == nil {
-            poseHoldStartedAt = .now
+        if let pending = pendingCandidate, pending.sample.pose != bucket {
+            await closeWindow()
+            guard !enrollmentComplete else { return }
         }
-        guard ContinuousClock.now - poseHoldStartedAt! >= poseHoldDuration else { return }
+        if let last = lastCommitAt[bucket], now - last < sameBucketSpacing { return }
 
-        matchStreak += 1
-        guard matchStreak >= requiredMatchStreak else { return }
-        matchStreak = 0
-
-        collectedSamples.append(CollectedSample(
+        let candidate = CollectedSample(
             embedding: result.embedding,
-            pose: pose,
+            pose: bucket,
             quality: result.quality,
-            capturedAt: Date()
-        ))
-        capturedForCurrentPose += 1
+            capturedAt: Date(),
+            yaw: yaw,
+            pitch: pitch
+        )
+        if var pending = pendingCandidate {
+            pending.frames += 1
+            if (candidate.quality ?? 0) > (pending.sample.quality ?? 0) {
+                pending.sample = candidate
+            }
+            pendingCandidate = pending
+        } else {
+            pendingCandidate = PendingCandidate(sample: candidate, openedAt: now, frames: 1)
+        }
 
-        if capturedForCurrentPose >= samplesPerPose {
-            if pose == .center {
-                centerPulseTick += 1
-            } else {
-                capturedPoses.insert(pose)
-            }
-            currentPoseIndex += 1
-            capturedForCurrentPose = 0
-            poseStartedAt = .now
-            poseHoldStartedAt = nil
-            if currentPoseIndex >= EnrollmentPose.allCases.count {
-                await finishEnrollment()
-            }
+        if let pending = pendingCandidate, now - pending.openedAt >= bestOfWindow,
+           pending.frames >= minimumDwellFrames {
+            await commitPendingCandidate()
         }
     }
 
-    private func poseMatches(yaw: Float, pitch: Float, pose: EnrollmentPose, widened: Bool) -> Bool {
-        let factor = (widened ? stallWidenFactor : 1.0) * pose.matchLeniency
-        return yawMatches(yaw, band: pose.yawBand, factor: factor)
-            && pitchMatches(pitch, band: pose.pitchBand, factor: factor)
+    /// Ends the current window: its best frame becomes a sample only if the head actually
+    /// stayed there (enough frames, long enough); a brief pass-through is discarded.
+    private func closeWindow() async {
+        guard let pending = pendingCandidate else { return }
+        let dwelled = pending.frames >= minimumDwellFrames
+            && ContinuousClock.now - pending.openedAt >= minimumDwell
+        guard dwelled else {
+            pendingCandidate = nil
+            return
+        }
+        await commitPendingCandidate()
     }
 
-    private func yawMatches(_ yaw: Float, band: EnrollmentPose.YawBand, factor: Float) -> Bool {
-        switch band {
-        case .none: return abs(yaw) < yawCenterTolerance * factor
-        case .left: return yaw > yawInnerThreshold / factor && yaw < yawOuterCap
-        case .right: return yaw < -yawInnerThreshold / factor && yaw > -yawOuterCap
+    /// Which bucket this head pose would fill, if any. Before center is captured that's
+    /// center (inside its generous window); after, it's the closest still-empty sector the
+    /// turn points within ~35° of and reaches far enough toward — the cosine check is what
+    /// lets "roughly that way" count.
+    private func bucket(yaw: Float, pitch: Float) -> EnrollmentPose? {
+        guard centerCaptured else {
+            return abs(yaw) <= centerYawWindow && abs(pitch) <= centerPitchWindow ? .center : nil
         }
+        guard let turn = turnVector(yaw: yaw, pitch: pitch) else { return nil }
+        let length = (turn * turn).sum().squareRoot()
+        guard length > 0 else { return nil }
+        let direction = turn / length
+
+        var best: (pose: EnrollmentPose, cosine: Float)?
+        for pose in EnrollmentPose.directional where (sampleCounts[pose] ?? 0) < samplesPerPose {
+            guard let axis = pose.unitVector else { continue }
+            let cosine = (direction * axis).sum()
+            let reach = (turn * axis).sum()
+            guard cosine >= sectorCosineThreshold, reach >= 1 else { continue }
+            if cosine > (best?.cosine ?? -1) { best = (pose, cosine) }
+        }
+        return best?.pose
+    }
+
+    /// Embedding sanity check against the center samples captured so far. Always passes
+    /// for the very first sample, which has nothing to compare to.
+    private func isConsistentWithCenter(_ embedding: [Float]) -> Bool {
+        let centers = collectedSamples.filter { $0.pose == .center }.map(\.embedding)
+        guard let reference = FaceEmbedding.average(centers) else { return true }
+        return FaceEmbedding.cosineSimilarity(embedding, reference) >= minimumConsistency
+    }
+
+    /// Closes the best-of window, keeping its best frame as a sample.
+    private func commitPendingCandidate() async {
+        guard let pending = pendingCandidate else { return }
+        pendingCandidate = nil
+        let sample = pending.sample
+        let pose = sample.pose
+        let count = (sampleCounts[pose] ?? 0) + 1
+        guard count <= samplesPerPose else { return }
+
+        collectedSamples.append(sample)
+        sampleCounts[pose] = count
+        let now = ContinuousClock.now
+        lastCommitAt[pose] = now
+        lastProgressAt = now
+        guard count == samplesPerPose else { return }
+
+        if pose == .center {
+            let centers = collectedSamples.filter { $0.pose == .center }
+            let n = Float(centers.count)
+            let yaw = centers.map(\.yaw).reduce(0, +) / n
+            let pitch = centers.map(\.pitch).reduce(0, +) / n
+            // Clamped so a strongly off-axis neutral can't push a direction past the caps.
+            let yawLimit = yawOuterCap - yawFillDistance * neutralClampMargin
+            // Per side: how far up neutral may sit still leaves room to tilt up, and vice versa.
+            let pitchUpLimit = pitchUpCap - pitchUpFillDistance * neutralClampMargin
+            let pitchDownLimit = pitchDownCap - pitchFillDistance * neutralClampMargin
+            neutralPose = (
+                yaw: min(max(yaw, -yawLimit), yawLimit),
+                pitch: min(max(pitch, -pitchUpLimit), pitchDownLimit)
+            )
+            centerCorrection = nil
+        } else {
+            capturedPoses.insert(pose)
+        }
+
+        let allFilled = EnrollmentPose.allCases.allSatisfy { (sampleCounts[$0] ?? 0) >= samplesPerPose }
+        if allFilled {
+            await finishEnrollment()
+        }
+    }
+
+    /// Which way to nudge the head back into the center window, by the larger overshoot.
+    private func centerCorrectionDirection(yaw: Float, pitch: Float) -> CenterCorrection? {
+        let yawOvershoot = abs(yaw) / centerYawWindow
+        let pitchOvershoot = abs(pitch) / centerPitchWindow
+        guard max(yawOvershoot, pitchOvershoot) > 1 else { return nil }
+        if yawOvershoot >= pitchOvershoot {
+            return yaw > 0 ? .turnRight : .turnLeft
+        }
+        return pitch > 0 ? .chinUp : .chinDown
     }
 
     /// Reports the dominant axis when a user has gone beyond enrollment's safe pose
     /// envelope. At these angles, Vision's embedding is unlikely to be a useful,
-    /// repeatable sample, so capture is explicitly rejected before the hold timer runs.
+    /// repeatable sample, so such frames are never taken as samples.
     private func excessiveTurnDirection(yaw: Float, pitch: Float) -> ExcessiveTurn? {
         let yawOvershoot = abs(yaw) / yawOuterCap
-        let pitchOvershoot = abs(pitch) / pitchOuterCap
+        // Negative pitch is up.
+        let pitchOvershoot = pitch < 0 ? -pitch / pitchUpCap : pitch / pitchDownCap
         guard max(yawOvershoot, pitchOvershoot) >= 1 else { return nil }
 
         let yawExceeded = yawOvershoot >= 1
@@ -1003,21 +1218,14 @@ final class OnboardingController {
         return pitch < 0 ? .up : .down
     }
 
-    /// Confirmed empirically: Vision reports negative pitch for "looking up" and positive
-    /// for "looking down" — the opposite of the initial guess.
-    private func pitchMatches(_ pitch: Float, band: EnrollmentPose.PitchBand, factor: Float) -> Bool {
-        switch band {
-        case .none: return abs(pitch) < pitchCenterTolerance * factor
-        case .up: return pitch < -pitchInnerThreshold / factor && pitch > -pitchOuterCap
-        case .down: return pitch > pitchInnerThreshold / factor && pitch < pitchOuterCap
-        }
-    }
-
     /// Runs the camera-complete sequence (instructions fade, preview fades, checkmark
     /// draws) then auto-advances to naming. Samples stay in memory here.
     private func finishEnrollment() async {
+        // Capture and the live indicator stop now; the finish animation waits a beat so the
+        // last pose registers before everything changes.
         enrollmentComplete = true
-        sweepWindow.dismiss()
+        try? await Task.sleep(for: .seconds(OnboardingMetrics.completionBuffer))
+        completionRingVisible = true
         try? await Task.sleep(for: .seconds(OnboardingMetrics.guideOverlayFadeOut))
 
         cameraPreviewVisible = false
@@ -1026,7 +1234,8 @@ final class OnboardingController {
         try? await Task.sleep(for: .seconds(OnboardingMetrics.checkmarkDelay))
         showCheckmark = true
 
-        let elapsed = OnboardingMetrics.guideOverlayFadeOut + OnboardingMetrics.previewFadeOut + OnboardingMetrics.checkmarkDelay
+        let elapsed = OnboardingMetrics.completionBuffer + OnboardingMetrics.guideOverlayFadeOut
+            + OnboardingMetrics.previewFadeOut + OnboardingMetrics.checkmarkDelay
         let remaining = max(OnboardingMetrics.cameraCompleteToNameDelay - elapsed, 0)
         try? await Task.sleep(for: .seconds(remaining))
 

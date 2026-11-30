@@ -2,7 +2,7 @@
 //  SettingsLightSweep.swift
 //  glance
 //
-//  An ambient take on onboarding's light sweep (EnrollmentDirectionSweep):
+//  An ambient take on onboarding's intro light sweep (IntroNotchSweep):
 //  the same layered, blurred accent ribbons, but rising out of the bottom of
 //  a Settings page on a loop — trails pointing up, each one dissolving well
 //  before the page's content — instead of one full-screen pass.

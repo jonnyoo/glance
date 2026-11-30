@@ -20,7 +20,7 @@
 //  sweep (see LightRibbon), scaled for a full screen, over a wash of very
 //  wide, soft haze (`HazeBlob`) that fills the gaps between them so the
 //  whole fall reads as moving blue light rather than separate lines. Shown once in the click-through sweep panel
-//  (`EnrollmentSweepWindowController.presentIntroSweep()`), which tears
+//  (`IntroSweepWindowController.presentIntroSweep()`), which tears
 //  itself down after `totalDuration`.
 //
 

@@ -21,7 +21,7 @@ enum GlanceTheme {
             blue: 1 + (accentRGB.b - 1) * t
         )
     }
-    /// Accent-derived shades for the enrollment sweep, shifted so layered streaks read
+    /// Accent-derived shades for the light ribbons (intro and Places sweeps), shifted so layered streaks read
     /// as one body of light rather than several flat shapes.
     static let accentPale   = Color(red: 0xCF / 255, green: 0xE7 / 255, blue: 0xFF / 255)
     static let accentBright = Color(red: 0x7F / 255, green: 0xC2 / 255, blue: 0xFF / 255)
