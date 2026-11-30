@@ -34,6 +34,10 @@ struct NotchOverlayView: View {
     /// Visual mirrors of the controller's target state — see the file header for why
     /// these are separate `@State` rather than computed directly.
     @State private var visualIsExpanded = false
+    /// Original video's depth tilt: flat once true. Trails `visualIsExpanded` on open by
+    /// `scanDepthEnterDelay` and follows it immediately on close — see `updateScanDepth()`.
+    @State private var isScanDepthFlat = false
+    @State private var scanDepthTask: Task<Void, Never>?
     @State private var visualIsPositioned = false
     /// The in-flight trailing half of an enter/exit choreography, if any.
     @State private var choreographyTask: Task<Void, Never>?
@@ -117,6 +121,33 @@ struct NotchOverlayView: View {
     private var openBodySize: CGSize {
         if let onboardingController { return onboardingController.panelSize }
         return isMinimalScan ? minimalOpenBodySize : scanOpenSize
+    }
+
+    /// The panel's settled, fully-open size (hover bump included) for scan content, Minimal
+    /// or Original. Scan content is laid out at this fixed size rather than the animating
+    /// `currentSize`, so the lock and video don't ride the panel's spring overshoot — the
+    /// shape clips them instead.
+    private var scanContentSize: CGSize {
+        let bump: CGFloat = isHovering ? NotchGeometry.hoverBump : 0
+        let openTopRadius: CGFloat
+        switch style {
+        case .notch:
+            openTopRadius = isMinimalScan ? NotchGeometry.minimalNotchTopRadius : NotchGeometry.openTopRadius
+        case .pill:
+            openTopRadius = 0
+        }
+        let body = isMinimalScan ? minimalOpenBodySize : scanOpenSize
+        return CGSize(
+            width: body.width + NotchGeometry.flareAllowance(topRadius: openTopRadius, style: style) + bump,
+            height: body.height + bump
+        )
+    }
+
+    /// Original-style scan content starts slightly high and drifts down into place,
+    /// riding the same damped content spring as its scale and fade.
+    private var contentEntryOffset: CGFloat {
+        guard onboardingController == nil, !isMinimalScan, !visualIsExpanded else { return 0 }
+        return -NotchGeometry.originalContentEntryRise
     }
 
     private var closedBodySize: CGSize {
@@ -259,7 +290,7 @@ struct NotchOverlayView: View {
                 pulseOpacity: scanPulseOpacity
             )
         } else {
-            ScanAnimationView(media: controller.media)
+            DepthScanAnimationView(media: controller.media, depthProgress: isScanDepthFlat ? 0 : 1)
                 .padding(.leading, scanContentPaddingLeading)
                 .padding(.trailing, scanContentPaddingTrailing)
                 .padding(.top, scanContentPaddingTop)
@@ -277,6 +308,7 @@ struct NotchOverlayView: View {
                     OnboardingNotchView(controller: onboardingController)
                 } else {
                     scanContent
+                        .frame(width: scanContentSize.width, height: scanContentSize.height)
                 }
             }
             // Content dissolves (blur + fade) as the panel shrinks, rather than being
@@ -285,9 +317,25 @@ struct NotchOverlayView: View {
             .blur(radius: visualIsExpanded ? 0 : 40)
             .opacity(visualIsExpanded ? 1 : 0)
             .scaleEffect(visualIsExpanded ? 1 : 0.3)
+            .offset(y: contentEntryOffset)
+            // Scan content only (not onboarding): on open, it gets a more damped spring
+            // than the panel so the lock icon and video settle without bouncing.
+            .transaction(value: visualIsExpanded) { transaction in
+                guard onboardingController == nil, visualIsExpanded, transaction.animation != nil else { return }
+                transaction.animation = .spring(
+                    response: NotchGeometry.openSpringResponse,
+                    dampingFraction: NotchGeometry.scanContentOpenSpringDamping
+                )
+            }
             .environment(\.notchPanelStyle, style)
         }
-        .frame(width: currentSize.width, height: currentSize.height)
+        // Top-aligned for scan content so its fixed-size layout stays put under the
+        // top-anchored panel instead of tracking the animating height's center.
+        .frame(
+            width: currentSize.width,
+            height: currentSize.height,
+            alignment: onboardingController == nil ? .top : .center
+        )
         .background(Color.black)
         .clipShape(NotchShape(topRadius: topRadius, bottomRadius: bottomRadius, style: style))
         // Reports this panel's own current frame, relative to the fixed
@@ -324,6 +372,7 @@ struct NotchOverlayView: View {
         .onAppear {
             // Sync without animating — nothing to animate from on first appearance.
             visualIsExpanded = targetIsExpanded
+            isScanDepthFlat = targetIsExpanded
             visualIsPositioned = targetIsPositioned
             updateScanPulse()
             updateMinimalLock()
@@ -333,6 +382,8 @@ struct NotchOverlayView: View {
             scanPulseTask = nil
             lockUnlockTask?.cancel()
             lockUnlockTask = nil
+            scanDepthTask?.cancel()
+            scanDepthTask = nil
             placesNoticeTask?.cancel()
             placesNoticeTask = nil
         }
@@ -346,6 +397,7 @@ struct NotchOverlayView: View {
             }
         }
         .onChange(of: controller.isPillDocked) { _, _ in scheduleChoreography() }
+        .onChange(of: visualIsExpanded) { _, _ in updateScanDepth() }
         .frame(
             width: NotchGeometry.windowSize(for: style).width,
             height: NotchGeometry.windowSize(for: style).height,
@@ -362,6 +414,34 @@ struct NotchOverlayView: View {
 
     private static let interactiveCoordinateSpace = "NotchOverlayRoot"
 
+    /// Opening: hold the tilt briefly, then swing flat. Closing: tilt back right away,
+    /// alongside the collapse, on the same critically damped close spring.
+    private func updateScanDepth() {
+        scanDepthTask?.cancel()
+        scanDepthTask = nil
+        if visualIsExpanded {
+            scanDepthTask = Task {
+                let delay = style == .pill
+                    ? NotchGeometry.pillScanDepthEnterDelay : NotchGeometry.scanDepthEnterDelay
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled else { return }
+                withAnimation(.spring(
+                    response: NotchGeometry.scanDepthOpenSpringResponse,
+                    dampingFraction: NotchGeometry.scanDepthOpenSpringDamping
+                )) {
+                    isScanDepthFlat = true
+                }
+            }
+        } else {
+            withAnimation(.spring(
+                response: NotchGeometry.closeSpringResponse,
+                dampingFraction: NotchGeometry.closeSpringDamping
+            )) {
+                isScanDepthFlat = false
+            }
+        }
+    }
+
     /// Staggers the two when both need to change (see file header for why this uses
     /// real `Task.sleep` delays rather than `Animation.delay()`).
     private func scheduleChoreography() {
@@ -370,6 +450,37 @@ struct NotchOverlayView: View {
         choreographyTask?.cancel()
         choreographyTask = nil
 
+        // A collapse cancelled during the tilt's head start (below) leaves the panel
+        // open with the video still tilted — swing it back flat.
+        if wantExpanded && visualIsExpanded && !isScanDepthFlat {
+            updateScanDepth()
+        }
+
+        // Original video: on collapse, tilt back first and hold the collapse (and any
+        // pill slide-out trailing it) for `scanDepthExitLead`.
+        let collapsing = !wantExpanded && visualIsExpanded
+        let lead = NotchGeometry.scanDepthExitLead
+        if collapsing, onboardingController == nil, !isMinimalScan, lead > 0 {
+            scanDepthTask?.cancel()
+            scanDepthTask = nil
+            withAnimation(.spring(
+                response: NotchGeometry.closeSpringResponse,
+                dampingFraction: NotchGeometry.closeSpringDamping
+            )) {
+                isScanDepthFlat = false
+            }
+            choreographyTask = Task {
+                try? await Task.sleep(for: .seconds(lead))
+                guard !Task.isCancelled else { return }
+                performChoreography(wantExpanded: wantExpanded, wantPositioned: wantPositioned)
+            }
+            return
+        }
+
+        performChoreography(wantExpanded: wantExpanded, wantPositioned: wantPositioned)
+    }
+
+    private func performChoreography(wantExpanded: Bool, wantPositioned: Bool) {
         let expandedChanging = wantExpanded != visualIsExpanded
         let positionedChanging = wantPositioned != visualIsPositioned
         guard expandedChanging || positionedChanging else { return }

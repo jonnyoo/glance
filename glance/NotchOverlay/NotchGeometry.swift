@@ -43,7 +43,7 @@ struct NotchGeometry {
     static let pillClosedSize = CGSize(width: 80, height: 24)
 
     /// Independent of `notchOpenSize`; larger by default since the pill has no camera housing.
-    static let pillOpenSize = CGSize(width: 180, height: 180)
+    static let pillOpenSize = CGSize(width: 160, height: 160)
 
     /// Never zero — the whole point of the pill is that it's detached from the edge.
     static let pillTopGap: CGFloat = 3
@@ -59,16 +59,54 @@ struct NotchGeometry {
     static let pillOffscreenSlack: CGFloat = 20
 
     /// Pill's equivalent of `notchContentPadding*` below, independent so it can be tuned separately.
-    static let pillContentPaddingTop: CGFloat = 32
-    static let pillContentPaddingLeading: CGFloat = 32
-    static let pillContentPaddingTrailing: CGFloat = 32
-    static let pillContentPaddingBottom: CGFloat = 32
+    static let pillContentPaddingTop: CGFloat = 28
+    static let pillContentPaddingLeading: CGFloat = 28
+    static let pillContentPaddingTrailing: CGFloat = 28
+    static let pillContentPaddingBottom: CGFloat = 28
 
     // MARK: - Panel open/close springs — EDIT HERE
     //
     // Shared by both styles. Opening overshoots slightly; closing is critically damped.
     static let openSpringResponse: Double = 0.45
-    static let openSpringDamping: Double = 0.7
+    static let openSpringDamping: Double = 0.75
+    /// Scan content's own scale-and-fade-in on open (Minimal's lock + video, Original's
+    /// video). Higher than `openSpringDamping` so the content settles without overshoot
+    /// while the panel around it keeps its bounce. 1.0 removes the content's bounce entirely.
+    static let scanContentOpenSpringDamping: Double = 0.9
+    /// Original style only: how far above its resting spot the video starts, in points.
+    /// It drifts down into place as the panel opens (and back up as it closes). 0 disables it.
+    static let originalContentEntryRise: CGFloat = 16
+
+    // MARK: - Original video depth tilt — EDIT HERE
+    //
+    // Original style only: while collapsed the video is tilted back around its top edge
+    // (bottom far away), and it swings forward flat as the panel expands — reversed on
+    // dismiss. Rides the same damped content spring. See `ScanAnimationHostView.applyDepth`.
+
+    /// Tilt at the start of the swing. 0 disables the whole effect's rotation.
+    static let scanDepthMaxTiltDegrees: CGFloat = 60
+    /// Lower is a stronger, closer-up perspective; higher flattens it.
+    static let scanDepthPerspectiveDistance: CGFloat = 300
+    /// How much the bottom edge fades into the panel's black at full tilt (0 = none, 1 = fully black). The top stays clear.
+    static let scanDepthBottomFade: CGFloat = 0.75
+    /// Blur radius, in points, at full tilt.
+    static let scanDepthMaxBlur: CGFloat = 3
+    /// Tilt progress (0 flat … 1 full) at which the blur reaches zero and is removed.
+    /// Kept well above 0 so removing it lands mid-swing, not after the video settles.
+    static let scanDepthBlurCutoff: CGFloat = 0.35
+    /// On open, how long the video holds fully tilted after the panel starts expanding
+    /// before swinging forward, so the tilt is visible rather than lost in the fade-in.
+    static let scanDepthEnterDelay: Double = 0.1
+    /// Pill's own hold, longer than the notch's: the pill's slide-in and fade-in
+    /// otherwise use up the tilt before it reads.
+    static let pillScanDepthEnterDelay: Double = 0.13
+    /// Spring for the swing forward on open. Dismiss uses the close spring.
+    static let scanDepthOpenSpringResponse: Double = 0.42
+    static let scanDepthOpenSpringDamping: Double = 0.9
+    /// On dismiss, how far ahead of the panel's collapse the video starts tilting back.
+    /// Keep the total exit (this + collapse/slide) under the controller's 700ms
+    /// `collapseAnimationDuration`, after which the window is hidden.
+    static let scanDepthExitLead: Double = 0.06
     static let closeSpringResponse: Double = 0.45
     static let closeSpringDamping: Double = 1.0
 
@@ -126,6 +164,7 @@ struct NotchGeometry {
     /// So the lock glyph can be nudged to land with the video's own resolve beat.
     static let minimalLockUnlockDelay: Double = 0
     static let minimalLockAnimationDuration: Double = 0.4
+
 
     // MARK: - Scan "breathing" pulse — EDIT HERE
     //
