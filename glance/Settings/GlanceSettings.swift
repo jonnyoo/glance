@@ -71,6 +71,7 @@ final class GlanceSettings {
         static let livenessChecksEnabled = "GlanceSettings.livenessChecksEnabled"
         static let livenessMode = "GlanceSettings.livenessMode"
         static let minimumFaceWidth = "GlanceSettings.minimumFaceWidth"
+        static let lowLightBoostEnabled = "GlanceSettings.lowLightBoostEnabled"
         static let unlockAnimationStyle = "GlanceSettings.unlockAnimationStyle"
         static let showUnlockAnimation = "GlanceSettings.showUnlockAnimation"
         /// Legacy bool key — read once during migration, then ignored.
@@ -121,6 +122,11 @@ final class GlanceSettings {
             defaults.set(minimumFaceWidth, forKey: Key.minimumFaceWidth)
             FaceRecognitionPipeline.minimumProminentFaceWidth = minimumFaceWidth
         }
+    }
+    /// When enabled, dark webcam frames automatically receive an in-memory exposure boost
+    /// before face detection/embedding.
+    var lowLightBoostEnabled: Bool {
+        didSet { defaults.set(lowLightBoostEnabled, forKey: Key.lowLightBoostEnabled) }
     }
     /// The remembered choice (`.minimal`/`.original` only); `showUnlockAnimation`
     /// tracks on/off separately so toggling back on restores the prior pick.
@@ -265,6 +271,7 @@ final class GlanceSettings {
             .flatMap(LivenessMode.init(rawValue:)) ?? .light
         // Matches `DetectionDistanceLevel.standard` — see RecognitionSettingsPage.swift.
         minimumFaceWidth = defaults.object(forKey: Key.minimumFaceWidth) as? Float ?? 0.21
+        lowLightBoostEnabled = defaults.object(forKey: Key.lowLightBoostEnabled) as? Bool ?? true
 
         // Resolve the stored style first, `.none` included, then split it
         // into the pick + the on/off flag the UI now works in.

@@ -575,8 +575,13 @@ final class FaceUnlockCoordinator {
 
             let pipeline = self.pipeline
             let previousBoundingBox = lastFaceBoundingBox
+            let allowLowLightBoost = GlanceSettings.shared.lowLightBoostEnabled
             let outcome = await Task.detached(priority: .userInitiated) { () -> (FaceRecognitionResult, LivenessFrame)? in
-                guard let result = try? pipeline.recognize(in: frame.image, preferNear: previousBoundingBox) else { return nil }
+                guard let result = try? pipeline.recognizeWithLowLightFallback(
+                    in: frame.image,
+                    preferNear: previousBoundingBox,
+                    allowBoost: allowLowLightBoost
+                ) else { return nil }
                 let faceCrop = CameraManager.renderCrop(from: frame, imageRect: result.face.boundingBox)
                 return (result, LivenessFeatureExtractor.extract(from: result, frame: frame.image, faceCrop: faceCrop))
             }.value
@@ -628,7 +633,8 @@ final class FaceUnlockCoordinator {
                 let livenessNote = livenessEnabled
                     ? (confirmingCue.map { "live via \($0.title)" } ?? "liveness clear")
                     : "liveness off"
-                lastOutcome = "Matched \(readyMatch.identity.name) at \(String(format: "%.3f", readyMatch.centroidSimilarity)), \(livenessNote)."
+                let boostNote = result.usedLowLightBoost ? ", low-light boost" : ""
+                lastOutcome = "Matched \(readyMatch.identity.name) at \(String(format: "%.3f", readyMatch.centroidSimilarity)), \(livenessNote)\(boostNote)."
                 switch target {
                 case .lockScreen:
                     let injected = await pocController.injectStoredPassword(requireAuthoritativeLock: true)

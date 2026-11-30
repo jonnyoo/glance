@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Glance — Innovation Iterations Log</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --panel: #131722;
+      --panel-border: rgba(255, 255, 255, 0.08);
+      --text: #eef1f7;
+      --muted: #98a2b3;
+      --accent: #6aa6ff;
+      --success: #3dd68c;
+      --success-bg: rgba(61, 214, 140, 0.12);
+      --pill-bg: rgba(106, 166, 255, 0.12);
+      --code-bg: rgba(255, 255, 255, 0.06);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 40px 20px 72px;
+      background: radial-gradient(circle at top center, #151c2c 0%, var(--bg) 55%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+      line-height: 1.55;
+    }
+
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 32px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--panel-border);
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .timeline {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 22px 24px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .card-title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .iter-badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--pill-bg);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    .card h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 650;
+    }
+
+    .status-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--success-bg);
+      color: var(--success);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .summary {
+      margin: 0 0 14px;
+      color: #d6dce7;
+      font-size: 14.5px;
+    }
+
+    .details-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    ul {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+
+    li + li {
+      margin-top: 5px;
+    }
+
+    code {
+      font-family: "SF Mono", ui-monospace, Menlo, monospace;
+      font-size: 12px;
+      background: var(--code-bg);
+      color: #e4ebf7;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    .meta {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--panel-border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Glance — Continuous Innovation Log</h1>
+      <p class="subtitle">
+        Each iteration implements an end-to-end feature or reliability upgrade, verifies Universal Release builds &amp; liveness tests (without overwriting <code>/Applications/Glance.app</code>), and commits cleanly to <code>main</code>.
+      </p>
+    </header>
+
+    <main class="timeline">
+      <!-- ITERATION_CARDS_START -->
+      <article class="card" id="iteration-1">
+        <div class="card-header">
+          <div class="card-title-group">
+            <span class="iter-badge">Iteration 1</span>
+            <h2>In-Memory Low-Light Frame Enhancement Fallback</h2>
+          </div>
+          <div class="status-group">
+            <span class="status-pill">Universal Release Built</span>
+            <span class="status-pill">Liveness Selftest Passed</span>
+          </div>
+        </div>
+        <p class="summary">
+          Improves face detection and embedding match reliability in dim rooms without slowing down well-lit scans. If standard recognition yields no usable face and frame mean luminance is below threshold, Glance runs an in-memory Core Image exposure and shadow boost pass and retries recognition once on that frame.
+        </p>
+        <div class="details-grid">
+          <ul>
+            <li>Added <code>LowLightEnhancer</code> (<code>meanLuma(of:)</code>, <code>isDim(_:)</code> below <code>0.28</code>, and Core Image <code>CIExposureAdjust</code> + <code>CIHighlightShadowAdjust</code> enhancement) with zero disk persistence.</li>
+            <li>Extended <code>FaceRecognitionPipeline</code> with <code>recognizeWithLowLightFallback(in:preferNear:allowBoost:)</code> and <code>FaceRecognitionResult.usedLowLightBoost</code>.</li>
+            <li>Added persistent <code>lowLightBoostEnabled</code> setting (default <code>true</code>) and a <strong>Low-light boost</strong> toggle in <code>RecognitionSettingsPage</code>.</li>
+            <li>Updated <code>FaceUnlockCoordinator.observeScanWindow</code> to use the fallback pipeline and tag <code>lastOutcome</code> when low-light boost assists matching.</li>
+          </ul>
+        </div>
+        <div class="meta">
+          <span><strong>Files:</strong> <code>LowLightEnhancer.swift</code>, <code>FaceRecognitionPipeline.swift</code>, <code>GlanceSettings.swift</code>, <code>RecognitionSettingsPage.swift</code>, <code>FaceUnlockCoordinator.swift</code></span>
+        </div>
+      </article>
+      <!-- ITERATION_CARDS_END -->
+    </main>
+  </div>
+</body>
+</html>

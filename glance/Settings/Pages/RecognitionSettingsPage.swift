@@ -27,6 +27,16 @@ struct RecognitionSettingsPage: View {
                     index: detectionDistanceIndex,
                     stopCount: DetectionDistanceLevel.allCases.count
                 )
+
+                SettingsGroupDivider()
+
+                SettingsRowContent(
+                    title: "Low-light boost",
+                    subtitle: "Enhances dim webcam frames in memory when standard detection struggles.",
+                    subtitleMaxWidth: SettingsMetrics.rowSubtitleMaxWidth
+                ) {
+                    GlanceToggle(isOn: $settings.lowLightBoostEnabled)
+                }
             }
 
             VStack(alignment: .leading, spacing: 8) {
