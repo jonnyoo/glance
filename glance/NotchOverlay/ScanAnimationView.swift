@@ -67,12 +67,39 @@ struct ScanAnimationView: NSViewRepresentable {
 }
 
 final class ScanAnimationHostView: NSView {
-    private var player: AVPlayer?
-    private let playerLayer = AVPlayerLayer()
+    /// A video loaded ahead of time, paused on its first frame on its own (hidden) layer.
+    ///
+    /// The success video used to be created at the moment a scan resolved, which is also when macOS starts dismissing
+    /// the lock screen. Loading the file and spinning up a decoder then made the first frame late, and since `AVPlayer`
+    /// keeps real time, the frames it missed were skipped: the animation visibly jumped at its start.
+    private final class PreparedVideo {
+        let media: ScanMedia
+        let player: AVPlayer
+        let layer = AVPlayerLayer()
+
+        init(media: ScanMedia, url: URL) {
+            self.media = media
+            player = AVPlayer(url: url)
+            // This can play at the lock screen — never make noise.
+            player.isMuted = true
+            // Leaves the player paused on its final frame rather than rewinding.
+            player.actionAtItemEnd = .none
+            layer.videoGravity = .resizeAspect
+            layer.isHidden = true
+            layer.player = player
+        }
+
+        /// A media-services reset (e.g. across sleep) can fail an item for good; it's rebuilt rather than reused.
+        var hasFailed: Bool {
+            player.status == .failed || player.currentItem?.status == .failed
+        }
+    }
+
+    private var videos: [ScanMedia: PreparedVideo] = [:]
     private let stillImageLayer = CALayer()
     private var currentMedia: ScanMedia?
     private var readyObservation: NSKeyValueObservation?
-    private var fallbackRevealWorkItem: DispatchWorkItem?
+    private var fallbackStartWorkItem: DispatchWorkItem?
     /// Holds both media layers so the depth tilt, fade and blur apply to whichever is showing.
     private let contentLayer = CALayer()
     /// Black gradient over the media, on top of it inside `contentLayer` so it tilts along.
@@ -97,12 +124,13 @@ final class ScanAnimationHostView: NSView {
         }
         contentLayer.addSublayer(stillImageLayer)
 
-        playerLayer.videoGravity = .resizeAspect
-        playerLayer.isHidden = true
-        contentLayer.addSublayer(playerLayer)
-
         depthShadeLayer.isHidden = true
         contentLayer.addSublayer(depthShadeLayer)
+
+        // Loaded now, while the overlay sits closed, so resolving a scan only has to unhide a layer and press play.
+        for media in [ScanMedia.success, .failure] {
+            _ = preparedVideo(for: media)
+        }
     }
 
     required init?(coder: NSCoder) {
@@ -114,7 +142,9 @@ final class ScanAnimationHostView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         contentLayer.frame = bounds
-        playerLayer.frame = contentLayer.bounds
+        for video in videos.values {
+            video.layer.frame = contentLayer.bounds
+        }
         stillImageLayer.frame = contentLayer.bounds
         depthShadeLayer.frame = contentLayer.bounds
         CATransaction.commit()
@@ -185,67 +215,87 @@ final class ScanAnimationHostView: NSView {
     func apply(media: ScanMedia) {
         guard media != currentMedia else { return }
         currentMedia = media
-        readyObservation = nil
-        fallbackRevealWorkItem?.cancel()
+        cancelPendingStart()
 
-        guard let resource = media.videoResourceName else {
-            teardownPlayer()
-            playerLayer.isHidden = true
+        let target = media.videoResourceName == nil ? nil : preparedVideo(for: media)
+        for video in videos.values where video !== target {
+            rewind(video)
+        }
+        guard let target else {
             stillImageLayer.isHidden = false
             return
         }
+        start(target)
+    }
 
-        guard let url = Bundle.main.url(forResource: resource, withExtension: "mp4") else {
-            assertionFailure("\(resource).mp4 missing from bundle — check glance/Resources/")
-            return
-        }
-
-        teardownPlayer()
-        let newPlayer = AVPlayer(url: url)
-        // This can play at the lock screen — never make noise.
-        newPlayer.isMuted = true
-        // Leaves the player paused on its final frame rather than rewinding.
-        newPlayer.actionAtItemEnd = .none
-
-        playerLayer.player = newPlayer
-        player = newPlayer
-
-        // Waits for `isReadyForDisplay` rather than a fixed delay, which raced the
-        // real decode time and produced a black-frame flash.
-        let reveal: () -> Void = { [weak self] in
-            guard let self else { return }
+    /// Reveals and plays `video` once its layer has a frame to show — never before, or playback would run ahead of what's
+    /// on screen and skip frames. The still (the success video's first frame) stays up meanwhile, so the wait is invisible.
+    /// Preloading makes it normally zero.
+    private func start(_ video: PreparedVideo) {
+        let begin: () -> Void = { [weak self, weak video] in
+            guard let self, let video, self.currentMedia == video.media else { return }
+            self.cancelPendingStart()
             // Without disabling implicit actions, toggling `isHidden` cross-fades both
             // layers over CALayer's default duration instead of swapping instantly.
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            self.playerLayer.isHidden = false
+            video.layer.isHidden = false
             self.stillImageLayer.isHidden = true
             CATransaction.commit()
+            video.player.play()
         }
-        readyObservation = playerLayer.observe(\.isReadyForDisplay, options: [.new]) { [weak self] _, change in
-            guard change.newValue == true else { return }
-            DispatchQueue.main.async {
-                self?.fallbackRevealWorkItem?.cancel()
-                reveal()
-                self?.readyObservation = nil
-            }
-        }
-        // Safety net only — if isReadyForDisplay never fires for some
-        // reason, don't get stuck on the still forever.
-        let fallback = DispatchWorkItem { reveal() }
-        fallbackRevealWorkItem = fallback
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: fallback)
 
-        newPlayer.seek(to: .zero)
-        newPlayer.play()
+        if video.layer.isReadyForDisplay {
+            begin()
+            return
+        }
+        readyObservation = video.layer.observe(\.isReadyForDisplay, options: [.new]) { _, change in
+            guard change.newValue == true else { return }
+            DispatchQueue.main.async { begin() }
+        }
+        // Safety net only — if isReadyForDisplay never fires for some reason, play anyway rather than stick on the still.
+        let fallback = DispatchWorkItem { begin() }
+        fallbackStartWorkItem = fallback
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: fallback)
     }
 
-    private func teardownPlayer() {
+    private func cancelPendingStart() {
         readyObservation = nil
-        fallbackRevealWorkItem?.cancel()
-        player?.pause()
-        player = nil
-        playerLayer.player = nil
+        fallbackStartWorkItem?.cancel()
+        fallbackStartWorkItem = nil
+    }
+
+    /// Hidden, paused and back on its first frame, ready for the next resolve.
+    private func rewind(_ video: PreparedVideo) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        video.layer.isHidden = true
+        CATransaction.commit()
+        video.player.pause()
+        if video.player.currentTime() != .zero {
+            video.player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+        }
+    }
+
+    /// The preloaded video for `media`, rebuilt if its item failed. Inserted below `depthShadeLayer` so the tilt's shade
+    /// still covers it.
+    private func preparedVideo(for media: ScanMedia) -> PreparedVideo? {
+        if let video = videos[media], !video.hasFailed {
+            return video
+        }
+        videos[media]?.layer.removeFromSuperlayer()
+        videos[media] = nil
+
+        guard let resource = media.videoResourceName,
+              let url = Bundle.main.url(forResource: resource, withExtension: "mp4") else {
+            assertionFailure("\(media) video missing from bundle — check glance/Resources/")
+            return nil
+        }
+        let video = PreparedVideo(media: media, url: url)
+        video.layer.frame = contentLayer.bounds
+        contentLayer.insertSublayer(video.layer, below: depthShadeLayer)
+        videos[media] = video
+        return video
     }
 
     /// The asset lives in Resources/ rather than an asset catalog, so

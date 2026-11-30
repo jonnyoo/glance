@@ -45,7 +45,8 @@ final class CameraManager: NSObject {
     /// Handed to the delegate outside the actor; only ever touched via `Task { @MainActor ... }`.
     private let framePublisher = FramePublisher()
 
-    private static let log = Logger(subsystem: "com.jonathan.glance", category: "camera")
+    /// `nonisolated` so the device swap running on `sessionQueue` can log too.
+    private nonisolated static let log = Logger(subsystem: "com.jonathan.glance", category: "camera")
 
     // MARK: Recovery state
 
@@ -79,6 +80,10 @@ final class CameraManager: NSObject {
     /// rather than left to the preset, since the device would otherwise keep the format that failed.
     @ObservationIgnored private var formatOverrideFailedDeviceIDs: Set<String> = []
     @ObservationIgnored private var currentInputUsesCustomFormat = false
+    /// The device swap in flight, if any. A wake recovery and a fresh `start()` can both reach `reconcileDevice` at once;
+    /// the second waits this out, so neither removes the other's input or leaves `currentInput` naming the wrong one.
+    @ObservationIgnored private var deviceSwap: Task<Bool, Never>?
+    @ObservationIgnored private var deviceSwapCount = 0
 
     override init() {
         super.init()
@@ -116,7 +121,8 @@ final class CameraManager: NSObject {
         wantsRunning = true
         recoveryAttempts = 0
         let generation = runGeneration
-        configureSessionIfNeeded()
+        await configureSessionIfNeeded()
+        guard generation == runGeneration else { return }
 
         // A session left running on a dead input (e.g. across sleep) must really stop before the input is swapped —
         // otherwise `startRunning()` sees `isRunning` and does nothing, which is the "notch scans, light stays off" bug.
@@ -162,23 +168,38 @@ final class CameraManager: NSObject {
     private var isConfigured = false
     private var currentInput: AVCaptureDeviceInput?
 
-    private func configureSessionIfNeeded() {
+    /// Every session change runs on `sessionQueue`, never the main thread: configuring a capture session (and above all
+    /// opening a device, see `swapInput(to:)`) can block for tens to hundreds of ms, and a scan starts right as the notch
+    /// animates in — on the main thread that work dropped frames from the animation.
+    private func configureSessionIfNeeded() async {
         guard !isConfigured else { return }
         isConfigured = true
 
-        session.beginConfiguration()
-        // `.high` doesn't guarantee the sensor's max resolution; macOS (unlike iOS) doesn't fight an explicitly-set
-        // `activeFormat`, so leaving this at `.high` and locking the format separately below is sufficient.
-        session.sessionPreset = .high
+        await onSessionQueue { [session, videoOutput, framePublisher, sessionQueue] in
+            session.beginConfiguration()
+            // `.high` doesn't guarantee the sensor's max resolution; macOS (unlike iOS) doesn't fight an explicitly-set
+            // `activeFormat`, so leaving this at `.high` and locking the format separately below is sufficient.
+            session.sessionPreset = .high
 
-        videoOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
-        videoOutput.alwaysDiscardsLateVideoFrames = true
-        videoOutput.setSampleBufferDelegate(framePublisher, queue: sessionQueue)
-        if session.canAddOutput(videoOutput) {
-            session.addOutput(videoOutput)
+            videoOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+            videoOutput.alwaysDiscardsLateVideoFrames = true
+            videoOutput.setSampleBufferDelegate(framePublisher, queue: sessionQueue)
+            if session.canAddOutput(videoOutput) {
+                session.addOutput(videoOutput)
+            }
+
+            session.commitConfiguration()
         }
+    }
 
-        session.commitConfiguration()
+    /// Runs `work` on `sessionQueue` and waits for it. Session work is serialized there, so anything queued after this
+    /// (a start, a stop, another swap) sees its result.
+    private func onSessionQueue<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await withCheckedContinuation { continuation in
+            sessionQueue.async {
+                continuation.resume(returning: work())
+            }
+        }
     }
 
     /// Retries a missing device only when the input went stale, since that's when the camera may still be reappearing.
@@ -188,7 +209,7 @@ final class CameraManager: NSObject {
         while true {
             let device = await CameraDeviceCatalog.resolveDeviceForCapture()
             guard generation == runGeneration else { return }
-            if let device, reconcileDevice(device) { return }
+            if let device, await reconcileDevice(device) { return }
             guard inputIsStale, attempt < deviceWaitAttempts else {
                 errorMessage = "No camera device found."
                 return
@@ -201,34 +222,46 @@ final class CameraManager: NSObject {
 
     /// Called on every `start()` so a camera preference change in Settings takes effect without an app restart, and on
     /// every recovery. Returns whether a usable input is attached.
-    private func reconcileDevice(_ device: AVCaptureDevice) -> Bool {
+    private func reconcileDevice(_ device: AVCaptureDevice) async -> Bool {
+        // The swap's own task clears `deviceSwap` before it completes, so this can't spin on a finished swap.
+        while let inFlight = deviceSwap {
+            _ = await inFlight.value
+        }
         guard CameraDeviceCatalog.isUsable(device) else { return false }
         if let currentInput, !inputIsStale, CameraDeviceCatalog.isUsable(currentInput.device),
            currentInput.device.uniqueID == device.uniqueID {
             return true
         }
-        Self.log.notice("Opening camera \(device.localizedName, privacy: .public) (\(device.deviceType.rawValue, privacy: .public))")
 
-        session.beginConfiguration()
-        if let currentInput {
-            session.removeInput(currentInput)
+        deviceSwapCount &+= 1
+        let token = deviceSwapCount
+        let swap = Task { () -> Bool in
+            let attached = await self.swapInput(to: device)
+            if self.deviceSwapCount == token { self.deviceSwap = nil }
+            return attached
         }
+        deviceSwap = swap
+        return await swap.value
+    }
+
+    /// Replaces the session's input with a fresh one for `device`. The AVFoundation work happens on `sessionQueue`; only
+    /// the bookkeeping happens here.
+    private func swapInput(to device: AVCaptureDevice) async -> Bool {
+        Self.log.notice("Opening camera \(device.localizedName, privacy: .public) (\(device.deviceType.rawValue, privacy: .public))")
         currentInput = nil
         currentInputUsesCustomFormat = false
-        do {
-            let input = try AVCaptureDeviceInput(device: device)
-            if session.canAddInput(input) {
-                session.addInput(input)
-                currentInput = input
-                currentInputUsesCustomFormat = selectCaptureFormat(for: device)
-            } else {
-                Self.log.error("Session refused input for \(device.localizedName, privacy: .public)")
-            }
-        } catch {
-            Self.log.error("Couldn't open \(device.localizedName, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        }
-        session.commitConfiguration()
+        let conservativeFormat = formatOverrideFailedDeviceIDs.contains(device.uniqueID)
+        let minimumFrameRate = minimumFormatFrameRate
 
+        let swap = await onSessionQueue { [session] in
+            Self.replaceInput(
+                of: session, with: device,
+                conservativeFormat: conservativeFormat, minimumFrameRate: minimumFrameRate
+            )
+        }
+
+        currentInput = swap.input
+        currentInputUsesCustomFormat = swap.usesCustomFormat
         guard currentInput != nil else { return false }
         inputIsStale = false
         // Anything captured on the old input predates whatever made it stale (often a sleep), so it mustn't be scanned.
@@ -236,12 +269,50 @@ final class CameraManager: NSObject {
         return true
     }
 
+    /// What a swap on `sessionQueue` produced — the only way its AVFoundation objects cross back to the main actor.
+    private struct InputSwap: @unchecked Sendable {
+        let input: AVCaptureDeviceInput?
+        let usesCustomFormat: Bool
+    }
+
+    /// Runs on `sessionQueue`. Removes every existing input rather than a remembered one, so the session always ends up
+    /// with exactly the input this swap attached.
+    private nonisolated static func replaceInput(
+        of session: AVCaptureSession,
+        with device: AVCaptureDevice,
+        conservativeFormat: Bool,
+        minimumFrameRate: Float64
+    ) -> InputSwap {
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        for input in session.inputs {
+            session.removeInput(input)
+        }
+        do {
+            let input = try AVCaptureDeviceInput(device: device)
+            guard session.canAddInput(input) else {
+                log.error("Session refused input for \(device.localizedName, privacy: .public)")
+                return InputSwap(input: nil, usesCustomFormat: false)
+            }
+            session.addInput(input)
+            let usesCustomFormat = selectCaptureFormat(
+                for: device, conservative: conservativeFormat, minimumFrameRate: minimumFrameRate
+            )
+            return InputSwap(input: input, usesCustomFormat: usesCustomFormat)
+        } catch {
+            log.error("Couldn't open \(device.localizedName, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return InputSwap(input: nil, usesCustomFormat: false)
+        }
+    }
+
     /// Highest resolution among formats that can actually stream — Vision still works from the downscaled frame; this
     /// only affects what `CameraFrame.source` (and therefore `renderCrop`) has to work with. Returns whether the
     /// high-resolution choice was applied (as opposed to the conservative fallback or the preset's own choice).
-    private func selectCaptureFormat(for device: AVCaptureDevice) -> Bool {
-        let conservative = formatOverrideFailedDeviceIDs.contains(device.uniqueID)
-        let minimumFrameRate = conservative ? 24 : minimumFormatFrameRate
+    /// `conservative` is for cameras whose highest-resolution format produced no frames (see `formatOverrideFailedDeviceIDs`).
+    private nonisolated static func selectCaptureFormat(
+        for device: AVCaptureDevice, conservative: Bool, minimumFrameRate: Float64
+    ) -> Bool {
+        let minimumFrameRate = conservative ? 24 : minimumFrameRate
         let streamable = device.formats.filter { format in
             if conservative {
                 let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
@@ -262,7 +333,7 @@ final class CameraManager: NSObject {
             return !conservative
         } catch {
             // Not fatal: the preset's default format still works, just at a lower resolution for spoof-cue crops.
-            Self.log.error("Couldn't select a high-resolution format: \(error.localizedDescription, privacy: .public)")
+            log.error("Couldn't select a high-resolution format: \(error.localizedDescription, privacy: .public)")
             return false
         }
     }
@@ -475,12 +546,20 @@ final class CameraManager: NSObject {
 
     /// `CIContext` is expensive to create and safe to reuse concurrently. Explicitly `nonisolated` since a `static let`
     /// on this `@MainActor` class would otherwise be main-actor-isolated, which the `nonisolated renderCrop` can't touch.
-    private nonisolated static let cropRenderContext = CIContext()
+    private nonisolated static let cropRenderContext = CameraManager.makeBackgroundCIContext()
+
+    /// Frame work runs while the notch is animating, so its GPU passes yield to the window server's instead of competing
+    /// with them for the same frame deadline.
+    nonisolated static func makeBackgroundCIContext() -> CIContext {
+        CIContext(options: [.priorityRequestLow: true])
+    }
 
     /// Sample-buffer callbacks arrive on `sessionQueue`, off the main actor; this delegate converts there, then hops back.
-    private final class FramePublisher: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+    /// Explicitly `nonisolated` (the project defaults to the main actor) since it's handed to the output on `sessionQueue`
+    /// and called there. `@unchecked Sendable`: its mutable state is only touched on `sessionQueue`, and `owner` once at init.
+    private nonisolated final class FramePublisher: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
         weak var owner: CameraManager?
-        private let ciContext = CIContext()
+        private let ciContext = CameraManager.makeBackgroundCIContext()
         /// Detection only needs a modest resolution; the live preview renders from the capture session directly and
         /// is unaffected. The undownscaled `source` is kept alongside for callers needing native pixels (`renderCrop`).
         private let maxLongEdge: CGFloat = 640

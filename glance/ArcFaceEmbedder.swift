@@ -53,7 +53,7 @@ nonisolated final class ArcFaceEmbedder: FaceEmbedder, @unchecked Sendable {
         }
 
         let configuration = MLModelConfiguration()
-        configuration.computeUnits = .all
+        configuration.computeUnits = Self.preferredComputeUnits
 
         do {
             model = try MLModel(contentsOf: modelURL, configuration: configuration)
@@ -65,6 +65,17 @@ nonisolated final class ArcFaceEmbedder: FaceEmbedder, @unchecked Sendable {
             throw ArcFaceEmbedderError.pixelBufferCreationFailed
         }
         pixelBufferPool = pool
+    }
+
+    /// Kept off the GPU where there's a Neural Engine: scans run while the notch is animating, and inference on the GPU
+    /// competed with the window server for the same frame deadlines. Macs without one (Intel) keep `.all`, since CPU-only
+    /// inference there would slow recognition down.
+    private static var preferredComputeUnits: MLComputeUnits {
+        let hasNeuralEngine = MLModel.availableComputeDevices.contains { device in
+            if case .neuralEngine = device { return true }
+            return false
+        }
+        return hasNeuralEngine ? .cpuAndNeuralEngine : .all
     }
 
     /// Both names are checked in case the file was added under a different name.
