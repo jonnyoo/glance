@@ -8,7 +8,6 @@ import SwiftUI
 
 struct GeneralSettingsPage: View {
     @Bindable var coordinator: FaceUnlockCoordinator
-    @Bindable var pocController: POCController
     @Bindable private var settings = GlanceSettings.shared
 
     @State private var launchAtLoginEnabled = LaunchAtLogin.isEnabled
@@ -19,12 +18,6 @@ struct GeneralSettingsPage: View {
     /// Refreshed when the app regains focus, so granting the permission in
     /// System Settings clears the prompt below without a relaunch.
     @State private var inputMonitoring = SpaceKeyMonitor.inputMonitoringAccess
-    @State private var isUnlocking = false
-    @State private var sessionError: String?
-
-    /// Read from `POCController`, not a local copy — the session can be
-    /// auto-locked while this page is visible.
-    private var isSessionUnlocked: Bool { pocController.isSessionUnlocked }
 
     private var needsInputMonitoring: Bool {
         settings.unlockTriggers.contains(.onSpace) && inputMonitoring != .granted
@@ -37,43 +30,6 @@ struct GeneralSettingsPage: View {
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            lockedState
-                .opacity(isSessionUnlocked ? 0 : 1)
-                .allowsHitTesting(!isSessionUnlocked)
-                .accessibilityHidden(isSessionUnlocked)
-
-            unlockedState
-                .opacity(isSessionUnlocked ? 1 : 0)
-                .allowsHitTesting(isSessionUnlocked)
-                .accessibilityHidden(!isSessionUnlocked)
-        }
-        .animation(SettingsMetrics.stateTransitionAnimation, value: isSessionUnlocked)
-        .onAppear { pocController.refreshCredentialStatus() }
-        // The password prompt runs in the notch, outside this view's hierarchy,
-        // so refresh the session state when that flow finishes.
-        .onChange(of: NotchOverlayController.shared.phase) { _, newPhase in
-            guard newPhase == .closed else { return }
-            pocController.refreshCredentialStatus()
-        }
-    }
-
-    // MARK: - Locked
-
-    private var lockedState: some View {
-        SettingsEmptyStateView(
-            icon: "lock.fill",
-            message: "Session locked",
-            buttonTitle: isUnlocking ? "Authenticating…" : "Unlock session",
-            isButtonEnabled: !isUnlocking,
-            caption: sessionError,
-            action: unlock
-        )
-    }
-
-    // MARK: - Unlocked
-
-    private var unlockedState: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.rowSpacing) {
             SettingsGroup {
                 SettingsRowContent(title: "Launch at login") {
@@ -132,6 +88,29 @@ struct GeneralSettingsPage: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
+                SettingsSectionTitle(text: "Password prompts")
+                SettingsGroup {
+                    SettingsRowContent(
+                        title: "Terminal sudo",
+                        subtitle: "Auto-scan when sudo asks for your password in Terminal or an IDE terminal.",
+                        subtitleMaxWidth: SettingsMetrics.rowSubtitleMaxWidth
+                    ) {
+                        GlanceToggle(isOn: $settings.unlockTerminalSudo)
+                    }
+                    SettingsGroupDivider()
+                    SettingsRowContent(
+                        title: "System & app dialogs",
+                        subtitle: "Auto-scan for macOS keychain and authorization dialogs.",
+                        subtitleMaxWidth: SettingsMetrics.rowSubtitleMaxWidth
+                    ) {
+                        GlanceToggle(isOn: $settings.unlockSystemPasswordPrompts)
+                    }
+                }
+                .disabled(!coordinator.isEnabled)
+                .opacity(coordinator.isEnabled ? 1 : 0.45)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
                 SettingsSectionTitle(text: "Behaviour")
                 SettingsGroup {
                     SettingsRowContent(title: "Retry on notch hover") {
@@ -144,6 +123,14 @@ struct GeneralSettingsPage: View {
                     SettingsGroupDivider()
                     SettingsRowContent(title: "Haptic feedback") {
                         GlanceToggle(isOn: $settings.hapticFeedbackEnabled)
+                    }
+                    SettingsGroupDivider()
+                    SettingsRowContent(
+                        title: "Sound feedback",
+                        subtitle: "Play a subtle chime when unlocking sudo or system prompts.",
+                        subtitleMaxWidth: SettingsMetrics.rowSubtitleMaxWidth
+                    ) {
+                        GlanceToggle(isOn: $settings.soundFeedbackEnabled)
                     }
                     SettingsGroupDivider()
                     SettingsSteppedSliderRowContent(
@@ -171,16 +158,59 @@ struct GeneralSettingsPage: View {
                     )
                 }
             }
+
+            recentActivitySection()
         }
     }
 
-    private func unlock() {
-        isUnlocking = true
-        sessionError = nil
-        Task {
-            await pocController.unlockSession()
-            sessionError = pocController.sessionError
-            isUnlocking = false
+    private func recentActivitySection() -> some View {
+        let entries = Array(coordinator.activityLog.entries.prefix(6))
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                SettingsSectionTitle(text: "Recent activity")
+                Spacer()
+                if !coordinator.activityLog.entries.isEmpty {
+                    Button("Clear") {
+                        coordinator.activityLog.clear()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(GlanceTheme.accent)
+                }
+            }
+
+            SettingsGroup {
+                if entries.isEmpty {
+                    SettingsRowContent(
+                        title: "No attempts recorded yet",
+                        subtitle: "Lock screen, sudo, and dialog unlock outcomes appear here during this session.",
+                        subtitleMaxWidth: SettingsMetrics.rowSubtitleMaxWidth
+                    ) {
+                        EmptyView()
+                    }
+                } else {
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                        if index > 0 {
+                            SettingsGroupDivider()
+                        }
+                        SettingsRowContent(
+                            title: entry.target.title,
+                            subtitle: entry.detail.map { "\(entry.outcomeLabel) · \($0)" } ?? entry.outcomeLabel
+                        ) {
+                            HStack(spacing: 6) {
+                                Text(entry.timestamp, style: .time)
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(SettingsMetrics.textTertiary)
+                                Image(systemName: entry.succeeded ? "checkmark.circle.fill" : "xmark.circle.fill")
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(entry.succeeded ? Color.green : SettingsMetrics.textTertiary)
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingsCaption(text: "In-memory only — cleared automatically when Glance quits.")
         }
     }
 

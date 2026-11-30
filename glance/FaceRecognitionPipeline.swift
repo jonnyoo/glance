@@ -16,6 +16,23 @@ nonisolated struct FaceRecognitionResult {
     let alignmentTier: AlignmentTier
     let quality: Float?
     let face: DetectedFace
+    let usedLowLightBoost: Bool
+
+    init(
+        embedding: [Float],
+        alignedImage: CGImage,
+        alignmentTier: AlignmentTier,
+        quality: Float?,
+        face: DetectedFace,
+        usedLowLightBoost: Bool = false
+    ) {
+        self.embedding = embedding
+        self.alignedImage = alignedImage
+        self.alignmentTier = alignmentTier
+        self.quality = quality
+        self.face = face
+        self.usedLowLightBoost = usedLowLightBoost
+    }
 }
 
 nonisolated enum FaceRecognitionPipelineError: LocalizedError {
@@ -60,6 +77,33 @@ final class FaceRecognitionPipeline {
             throw FaceRecognitionPipelineError.noFaceDetected
         }
         return try recognize(face, in: frame)
+    }
+
+    /// Attempts standard recognition first, falling back to an in-memory low-light lift
+    /// ONLY when `allowBoost` is true, standard detection found no face, and the frame is genuinely dim.
+    /// Never overwrites a valid initial detection — doing so adds latency and shifts ArcFace similarity.
+    nonisolated func recognizeWithLowLightFallback(
+        in frame: CGImage,
+        preferNear previousBoundingBox: CGRect? = nil,
+        allowBoost: Bool
+    ) throws -> FaceRecognitionResult {
+        do {
+            return try recognize(in: frame, preferNear: previousBoundingBox)
+        } catch FaceRecognitionPipelineError.noFaceDetected {
+            guard allowBoost, LowLightEnhancer.isDim(frame),
+                  let boostedFrame = LowLightEnhancer.enhance(frame) else {
+                throw FaceRecognitionPipelineError.noFaceDetected
+            }
+            let boosted = try recognize(in: boostedFrame, preferNear: previousBoundingBox)
+            return FaceRecognitionResult(
+                embedding: boosted.embedding,
+                alignedImage: boosted.alignedImage,
+                alignmentTier: boosted.alignmentTier,
+                quality: boosted.quality,
+                face: boosted.face,
+                usedLowLightBoost: true
+            )
+        }
     }
 
     /// Aligns and embeds an already-chosen face; enrollment uses this to bypass the prominence filter so a too-small face reads as "move closer" rather than "nobody there".

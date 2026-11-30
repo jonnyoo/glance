@@ -81,7 +81,6 @@ final class FaceLabController {
     private(set) var bestMatch: RecognitionResult?
 
     private(set) var logLines: [String] = []
-    private(set) var sessionError: String?
 
     private var isProcessingFrame = false
 
@@ -92,7 +91,7 @@ final class FaceLabController {
         livenessAnalyzer.enabledCuesProvider = { [weak self] in
             self?.enabledLivenessCues ?? Set(LivenessCue.allCases)
         }
-        store.reloadIfUnlocked()
+        store.reload()
         if pipeline.usingFallbackEmbedder {
             log("ArcFace unavailable (\(pipeline.fallbackReason ?? "unknown reason")) — using Vision Feature Print instead.")
         } else {
@@ -118,20 +117,6 @@ final class FaceLabController {
         currentGeometry = .empty
         lastLivenessFrame = nil
         log("Camera stopped.")
-    }
-
-    /// Mirrors `POCController.unlockSession()` so Face Lab can unlock the session without leaving this page.
-    func unlockSession() async {
-        sessionError = nil
-        do {
-            try await Task.detached(priority: .userInitiated) {
-                try SecureCredentialManager.unlockSession(reason: "Authenticate to use Face Lab")
-            }.value
-            store.reloadIfUnlocked()
-            log("Session unlocked.")
-        } catch {
-            sessionError = error.localizedDescription
-        }
     }
 
     /// Re-subscribes on every change — `withObservationTracking` only fires once per registration.

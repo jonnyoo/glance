@@ -36,6 +36,32 @@ final class NotchOverlayController {
         case onboarding
     }
 
+    enum ScanContext: Equatable {
+        case lockScreen
+        case terminalSudo
+        case systemDialog
+
+        func glyphName(isUnlocked: Bool, isFailure: Bool) -> String {
+            if isFailure {
+                switch self {
+                case .lockScreen, .systemDialog: return "exclamationmark.lock.fill"
+                case .terminalSudo: return "exclamationmark.triangle.fill"
+                }
+            }
+            if isUnlocked {
+                switch self {
+                case .lockScreen, .systemDialog: return "lock.open.fill"
+                case .terminalSudo: return "checkmark.circle.fill"
+                }
+            }
+            switch self {
+            case .lockScreen: return "lock.fill"
+            case .terminalSudo: return "terminal.fill"
+            case .systemDialog: return "key.fill"
+            }
+        }
+    }
+
     /// Kept as one enum (rather than two independent optionals) so exactly one is ever active.
     enum Content: Equatable {
         case scan(ScanMedia)
@@ -71,6 +97,7 @@ final class NotchOverlayController {
     /// Snapshotted from `GlanceSettings` when a cycle begins rather than read live,
     /// so a settings change mid-attempt can't resize the panel or change how it resolves.
     private(set) var activeUnlockStyle: UnlockAnimationStyle = .original
+    private(set) var scanContext: ScanContext = .lockScreen
 
     /// What a hover-driven activation should do — set by `arm()` (persists
     /// across scan cycles) or by one-shot `present(onRetry:)` (single use).
@@ -175,15 +202,20 @@ final class NotchOverlayController {
 
     /// Shows the idle still; auto-collapses silently (no failure animation) after
     /// `scanTimeoutDuration` if nothing resolves it.
-    func beginScanning() {
+    func beginScanning(context: ScanContext = .lockScreen) {
         resolveTask?.cancel(); resolveTask = nil
         scanTimeoutTask?.cancel()
         geometry = windowController.currentGeometry
         activeUnlockStyle = GlanceSettings.shared.effectiveUnlockAnimationStyle
+        scanContext = context
         content = .scan(.idle)
         phase = .scanning
         updateInteractivity()
+        scheduleScanTimeout()
+    }
 
+    private func scheduleScanTimeout() {
+        scanTimeoutTask?.cancel()
         scanTimeoutTask = Task { [weak self] in
             try? await Task.sleep(for: self?.scanTimeoutDuration ?? .seconds(5))
             guard let self, !Task.isCancelled, self.phase == .scanning else { return }
@@ -216,19 +248,30 @@ final class NotchOverlayController {
     ///
     /// - Parameter styleOverride: forces `.minimal`/`.original` regardless of the saved
     ///   preference, for the Animation section's live preview.
-    func present(styleOverride: UnlockAnimationStyle? = nil, onRetry: (() -> Void)? = nil) {
+    /// - Parameter autoTimeout: when true, auto-collapses after `scanTimeoutDuration`
+    ///   just like `beginScanning()` (used for unlocked-screen prompt scans).
+    func present(
+        styleOverride: UnlockAnimationStyle? = nil,
+        autoTimeout: Bool = false,
+        context: ScanContext = .lockScreen,
+        onRetry: (() -> Void)? = nil
+    ) {
         isArmed = false
         onActivate = onRetry
         resolveTask?.cancel(); resolveTask = nil
         scanTimeoutTask?.cancel(); scanTimeoutTask = nil
         geometry = windowController.currentGeometry
         activeUnlockStyle = styleOverride ?? GlanceSettings.shared.effectiveUnlockAnimationStyle
+        scanContext = context
         primeWindowIfNeeded { [weak self] in
             guard let self else { return }
             content = .scan(.idle)
             phase = .scanning
             windowController.show()
             updateInteractivity()
+            if autoTimeout {
+                self.scheduleScanTimeout()
+            }
         }
     }
 

@@ -13,26 +13,16 @@ struct YourFaceSettingsPage: View {
     let environment: AppEnvironment
     @Bindable private var store = FaceEnrollmentStore.shared
 
-    @State private var sessionError: String?
-    @State private var isUnlocking = false
     @State private var identityPendingDeletion: FaceIdentity?
-    /// Surfaced when an encrypted write fails (realistically: the session
-    /// lapsed between rendering and tapping). The store rolls back on
-    /// failure, so the control snaps back on its own — this explains why.
     @State private var writeError: String?
 
-    /// Locked takes priority over enrollment status: `FaceIdentity` data is
-    /// encrypted under the session key, so whether anyone is enrolled is
-    /// unknown until the session is unlocked.
     private enum PageStateKind: Equatable {
-        case locked
         case unreadable
         case notEnrolled
         case enrolled
     }
 
     private var stateKind: PageStateKind {
-        if store.isLocked { return .locked }
         // Ahead of `.notEnrolled` — a failed decrypt looks like an empty
         // store, and offering "Set up Face Unlock" there would destroy the data.
         if store.loadFailure != nil { return .unreadable }
@@ -47,11 +37,6 @@ struct YourFaceSettingsPage: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            lockedState
-                .opacity(stateKind == .locked ? 1 : 0)
-                .allowsHitTesting(stateKind == .locked)
-                .accessibilityHidden(stateKind != .locked)
-
             unreadableState
                 .opacity(stateKind == .unreadable ? 1 : 0)
                 .allowsHitTesting(stateKind == .unreadable)
@@ -68,12 +53,12 @@ struct YourFaceSettingsPage: View {
                 .accessibilityHidden(stateKind != .enrolled)
         }
         .animation(SettingsMetrics.stateTransitionAnimation, value: stateKind)
-        .onAppear { store.reloadIfUnlocked() }
+        .onAppear { store.reload() }
         // The enrollment flow runs in the notch, outside this view's
         // hierarchy, so nothing else prompts a re-check once it closes.
         .onChange(of: NotchOverlayController.shared.phase) { _, newPhase in
             guard newPhase == .closed else { return }
-            store.reloadIfUnlocked()
+            store.reload()
         }
         .confirmationDialog(
             "Delete this enrolled face?",
@@ -89,19 +74,6 @@ struct YourFaceSettingsPage: View {
         } message: { identity in
             Text("\"\(identity.name)\" will stop being recognized until you enroll them again.")
         }
-    }
-
-    // MARK: - Locked
-
-    private var lockedState: some View {
-        SettingsEmptyStateView(
-            icon: "lock.fill",
-            message: "Session locked",
-            buttonTitle: isUnlocking ? "Authenticating…" : "Unlock session",
-            isButtonEnabled: !isUnlocking,
-            caption: sessionError,
-            action: unlock
-        )
     }
 
     // MARK: - Unreadable
@@ -245,22 +217,6 @@ struct YourFaceSettingsPage: View {
             writeError = error.localizedDescription
         }
         identityPendingDeletion = nil
-    }
-
-    private func unlock() {
-        isUnlocking = true
-        sessionError = nil
-        Task {
-            do {
-                try await Task.detached(priority: .userInitiated) {
-                    try SecureCredentialManager.unlockSession(reason: "Authenticate to view your enrolled face")
-                }.value
-                store.reloadIfUnlocked()
-            } catch {
-                sessionError = error.localizedDescription
-            }
-            isUnlocking = false
-        }
     }
 }
 

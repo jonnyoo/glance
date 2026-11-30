@@ -139,19 +139,4 @@ enum KeychainManager {
             throw KeychainError.osStatus(status)
         }
     }
-
-    /// `.userPresence` requires Touch ID or device password, with no separate no-hardware handling needed.
-    nonisolated static func makeUserPresenceAccessControl() throws -> SecAccessControl {
-        var accessError: Unmanaged<CFError>?
-        guard let access = SecAccessControlCreateWithFlags(
-            kCFAllocatorDefault,
-            kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-            .userPresence,
-            &accessError
-        ) else {
-            let msg = (accessError?.takeRetainedValue() as Error?)?.localizedDescription ?? "unknown"
-            throw KeychainError.accessControlFailed(msg)
-        }
-        return access
-    }
 }

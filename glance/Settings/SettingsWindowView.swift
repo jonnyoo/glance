@@ -142,8 +142,6 @@ struct SettingsWindowView: View {
                 .buttonStyle(.plain)
                 .help("Refresh camera list")
             }
-
-            SessionLockButton(pocController: environment.pocController)
         }
         .padding(.horizontal, SettingsMetrics.contentHorizontalPadding)
         .frame(height: SettingsMetrics.headerHeight)
@@ -154,21 +152,15 @@ struct SettingsWindowView: View {
         VStack(alignment: .leading, spacing: SettingsMetrics.rowSpacing) {
             switch selection {
             case .general:
-                GeneralSettingsPage(
-                    coordinator: environment.faceUnlockCoordinator,
-                    pocController: environment.pocController
-                )
+                GeneralSettingsPage(coordinator: environment.faceUnlockCoordinator)
             case .yourFace:
                 YourFaceSettingsPage(environment: environment)
             case .password:
                 PasswordSettingsPage(pocController: environment.pocController)
             case .camera:
-                CameraSettingsPage(pocController: environment.pocController)
+                CameraSettingsPage()
             case .recognition:
-                RecognitionSettingsPage(
-                    coordinator: environment.faceUnlockCoordinator,
-                    pocController: environment.pocController
-                )
+                RecognitionSettingsPage(coordinator: environment.faceUnlockCoordinator)
             case .about:
                 AboutSettingsPage(updater: environment.updater, environment: environment)
             case .debugFaceLab:

@@ -46,15 +46,13 @@ struct glanceApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    /// Owns the long-lived controllers so every Settings page and the menu bar's session row share the same instances instead of
+    /// Owns the long-lived controllers so every Settings page shares the same instances instead of
     /// each spinning up its own camera/lock-monitor (see AppEnvironment.swift). Lives here rather than as `@State` because
     /// `@NSApplicationDelegateAdaptor` constructs this delegate before the scene body runs, so it's always safe to read.
     let environment = AppEnvironment()
 
     /// Kept alive for the app's lifetime — a local variable would vanish (and the icon with it) once `applicationDidFinishLaunching` returns.
     private var statusItem: NSStatusItem?
-    /// Held so `menuNeedsUpdate` can refresh this row in place rather than rebuilding the whole menu.
-    private var sessionMenuItem: NSMenuItem?
     /// Bridges SwiftUI's `openWindow(\.settings)` action in from `glanceApp.body`, since this plain `NSObject` has no
     /// `@Environment` of its own. Bound from the scene body (not `onAppear`) so it's ready before Settings has ever shown —
     /// `NSApp.windows` stops containing the window once fully closed, so only `openWindow(id:)` can reliably re-create it.
@@ -112,7 +110,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else if let statusItem {
             NSStatusBar.system.removeStatusItem(statusItem)
             self.statusItem = nil
-            sessionMenuItem = nil
         }
     }
 
@@ -131,13 +128,84 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.button?.image = icon
 
         let menu = NSMenu()
-        // Refreshes `sessionMenuItem` right before the menu displays — see `menuNeedsUpdate` below.
         menu.delegate = self
+        rebuildStatusMenu(menu)
 
-        let sessionItem = NSMenuItem(title: "", action: #selector(toggleSession), keyEquivalent: "")
-        sessionItem.target = self
-        menu.addItem(sessionItem)
-        sessionMenuItem = sessionItem
+        item.menu = menu
+        statusItem = item
+        observeCoordinatorStatusForMenuBar()
+        updateStatusBarAppearance()
+    }
+
+    private func observeCoordinatorStatusForMenuBar() {
+        withObservationTracking {
+            _ = environment.faceUnlockCoordinator.isEnabled
+            _ = environment.faceUnlockCoordinator.pausedUntil
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, self.statusItem != nil else { return }
+                self.observeCoordinatorStatusForMenuBar()
+                self.updateStatusBarAppearance()
+            }
+        }
+    }
+
+    private func updateStatusBarAppearance() {
+        statusItem?.button?.appearsDisabled = !environment.faceUnlockCoordinator.isEffectivelyEnabled
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        rebuildStatusMenu(menu)
+    }
+
+    private func rebuildStatusMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let coordinator = environment.faceUnlockCoordinator
+
+        let statusLineItem = NSMenuItem(title: coordinator.menuBarStatusLine, action: nil, keyEquivalent: "")
+        statusLineItem.isEnabled = false
+        let accessibilityTrusted = KeystrokeInjector.isAccessibilityTrusted()
+        let statusSymbol = !coordinator.isEnabled
+            ? "eye.slash"
+            : (coordinator.isPaused
+                ? "pause.circle.fill"
+                : (accessibilityTrusted ? "faceid" : "exclamationmark.triangle.fill"))
+        statusLineItem.image = NSImage(systemSymbolName: statusSymbol, accessibilityDescription: nil)
+        menu.addItem(statusLineItem)
+
+        if !accessibilityTrusted {
+            let permissionItem = NSMenuItem(
+                title: "Grant Accessibility Permission…",
+                action: #selector(openAccessibilitySettings),
+                keyEquivalent: ""
+            )
+            permissionItem.target = self
+            permissionItem.image = NSImage(systemSymbolName: "hand.raised.fill", accessibilityDescription: nil)
+            menu.addItem(permissionItem)
+        }
+
+        if let lastLine = coordinator.menuBarLastAttemptLine {
+            let lastItem = NSMenuItem(title: lastLine, action: nil, keyEquivalent: "")
+            lastItem.isEnabled = false
+            menu.addItem(lastItem)
+        }
+
+        menu.addItem(.separator())
+
+        if coordinator.isEnabled {
+            if coordinator.isPaused {
+                let resumeItem = NSMenuItem(title: "Resume Face Unlock", action: #selector(resumeFaceUnlock), keyEquivalent: "")
+                resumeItem.target = self
+                resumeItem.image = NSImage(systemSymbolName: "play.circle.fill", accessibilityDescription: nil)
+                menu.addItem(resumeItem)
+            } else {
+                let pauseItem = NSMenuItem(title: "Pause for 1 Hour", action: #selector(pauseFaceUnlockForOneHour), keyEquivalent: "")
+                pauseItem.target = self
+                pauseItem.image = NSImage(systemSymbolName: "pause.circle.fill", accessibilityDescription: nil)
+                menu.addItem(pauseItem)
+            }
+            menu.addItem(.separator())
+        }
 
         let settingsItem = NSMenuItem(title: "Settings", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settingsItem.target = self
@@ -147,11 +215,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let quitItem = NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quitItem.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: nil)
         menu.addItem(quitItem)
+    }
 
-        item.menu = menu
-        statusItem = item
+    @objc private func pauseFaceUnlockForOneHour() {
+        environment.faceUnlockCoordinator.pause(for: 3600)
+        updateStatusBarAppearance()
+    }
 
-        updateSessionMenuItem()
+    @objc private func resumeFaceUnlock() {
+        environment.faceUnlockCoordinator.resumeFromPause()
+        updateStatusBarAppearance()
+    }
+
+    @objc private func openAccessibilitySettings() {
+        KeystrokeInjector.promptForAccessibility()
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     /// First-run gate: onboarding lives entirely in the notch, so this stays accessory. Called once at launch if onboarding
@@ -200,34 +280,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let stillOpen = NSApp.windows.contains { $0 !== closingWindow && $0.canBecomeMain && $0.isVisible }
         guard !stillOpen else { return }
         NSApp.setActivationPolicy(.accessory)
-    }
-
-    /// Fires right before the menu opens — simpler than keeping an `NSMenuItem` reactively bound to `isSessionUnlocked`.
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        updateSessionMenuItem()
-    }
-
-    private func updateSessionMenuItem() {
-        guard let sessionMenuItem else { return }
-        let isUnlocked = environment.pocController.isSessionUnlocked
-        sessionMenuItem.title = isUnlocked ? "Session Unlocked" : "Session Locked"
-        sessionMenuItem.image = NSImage(
-            systemSymbolName: isUnlocked ? "lock.open.fill" : "lock.fill",
-            accessibilityDescription: nil
-        )
-    }
-
-    /// Locking is immediate; unlocking prompts Touch ID, so this can't be a plain synchronous action for that branch.
-    @objc private func toggleSession() {
-        guard !isBlockedByPostUpdateNotice else {
-            presentPostUpdateSecurityNotice()
-            return
-        }
-        if environment.pocController.isSessionUnlocked {
-            environment.pocController.lockSession()
-        } else {
-            Task { await environment.pocController.unlockSession() }
-        }
     }
 
     /// Keeps the process alive after the window closes so it can still react to the screen locking (e.g. for face unlock).

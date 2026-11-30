@@ -9,41 +9,6 @@
 import Foundation
 import Observation
 
-/// How long the Touch-ID-unlocked session may sit idle before it re-locks.
-enum AutoLockInterval: Int, CaseIterable, Identifiable {
-    case sevenDays = 7
-    case fourteenDays = 14
-    case thirtyDays = 30
-    case never = 0
-
-    var id: Int { rawValue }
-
-    var title: String {
-        switch self {
-        case .never: return "Never"
-        case .sevenDays: return "7 days"
-        case .fourteenDays: return "14 days"
-        case .thirtyDays: return "30 days"
-        }
-    }
-
-    /// `nil` means the session stays open until the app exits or the user
-    /// explicitly locks it; the session key itself is never persisted in memory.
-    var duration: TimeInterval? {
-        self == .never ? nil : TimeInterval(rawValue) * 24 * 60 * 60
-    }
-
-    /// Position in `allCases`, used to drive the discrete 4-stop slider.
-    var sliderIndex: Double {
-        Double(Self.allCases.firstIndex(of: self) ?? 0)
-    }
-
-    static func from(sliderIndex: Double) -> AutoLockInterval {
-        let clamped = Int(sliderIndex.rounded())
-        return allCases.indices.contains(clamped) ? allCases[clamped] : .thirtyDays
-    }
-}
-
 /// Unlock success/failure animation style shown in the notch overlay.
 enum UnlockAnimationStyle: String, CaseIterable, Identifiable {
     case none
@@ -106,19 +71,22 @@ final class GlanceSettings {
         static let livenessChecksEnabled = "GlanceSettings.livenessChecksEnabled"
         static let livenessMode = "GlanceSettings.livenessMode"
         static let minimumFaceWidth = "GlanceSettings.minimumFaceWidth"
+        static let lowLightBoostEnabled = "GlanceSettings.lowLightBoostEnabled"
         static let unlockAnimationStyle = "GlanceSettings.unlockAnimationStyle"
         static let showUnlockAnimation = "GlanceSettings.showUnlockAnimation"
         /// Legacy bool key — read once during migration, then ignored.
         static let playUnlockAnimation = "GlanceSettings.playUnlockAnimation"
         static let unlockTriggers = "GlanceSettings.unlockTriggers"
+        static let unlockTerminalSudo = "GlanceSettings.unlockTerminalSudo"
+        static let unlockSystemPasswordPrompts = "GlanceSettings.unlockSystemPasswordPrompts"
         static let retryOnHover = "GlanceSettings.retryOnHover"
         static let faceDetectionSeconds = "GlanceSettings.faceDetectionSeconds"
         static let autoRetryOnce = "GlanceSettings.autoRetryOnce"
         static let hapticFeedbackEnabled = "GlanceSettings.hapticFeedbackEnabled"
+        static let soundFeedbackEnabled = "GlanceSettings.soundFeedbackEnabled"
         static let showsInMenuBar = "GlanceSettings.showsInMenuBar"
         static let preferredDisplayID = "GlanceSettings.preferredDisplayID"
         static let preferredDisplayName = "GlanceSettings.preferredDisplayName"
-        static let autoLockIntervalDays = "GlanceSettings.autoLockIntervalDays"
         static let defaultCameraID = "GlanceSettings.defaultCameraID"
         static let builtInDisplayCameraID = "GlanceSettings.builtInDisplayCameraID"
         static let externalDisplayCameraID = "GlanceSettings.externalDisplayCameraID"
@@ -156,6 +124,11 @@ final class GlanceSettings {
             FaceRecognitionPipeline.minimumProminentFaceWidth = minimumFaceWidth
         }
     }
+    /// When enabled, dark webcam frames automatically receive an in-memory exposure boost
+    /// before face detection/embedding.
+    var lowLightBoostEnabled: Bool {
+        didSet { defaults.set(lowLightBoostEnabled, forKey: Key.lowLightBoostEnabled) }
+    }
     /// The remembered choice (`.minimal`/`.original` only); `showUnlockAnimation`
     /// tracks on/off separately so toggling back on restores the prior pick.
     /// Read `effectiveUnlockAnimationStyle`, not this, to decide what to show.
@@ -185,6 +158,14 @@ final class GlanceSettings {
             defaults.set(unlockTriggers.map(\.rawValue), forKey: Key.unlockTriggers)
         }
     }
+    /// Automatically scan and fill when `sudo` prompts for a password in a terminal.
+    var unlockTerminalSudo: Bool {
+        didSet { defaults.set(unlockTerminalSudo, forKey: Key.unlockTerminalSudo) }
+    }
+    /// Automatically scan and fill when macOS or an app presents a system password dialog.
+    var unlockSystemPasswordPrompts: Bool {
+        didSet { defaults.set(unlockSystemPasswordPrompts, forKey: Key.unlockSystemPasswordPrompts) }
+    }
     var retryOnHover: Bool {
         didSet { defaults.set(retryOnHover, forKey: Key.retryOnHover) }
     }
@@ -212,6 +193,10 @@ final class GlanceSettings {
     /// see `NotchOverlayView`'s hover handler and `.onChange(of: controller.phase)`.
     var hapticFeedbackEnabled: Bool {
         didSet { defaults.set(hapticFeedbackEnabled, forKey: Key.hapticFeedbackEnabled) }
+    }
+    /// Plays a subtle macOS chime when Face Unlock satisfies an unlocked-screen sudo or dialog prompt.
+    var soundFeedbackEnabled: Bool {
+        didSet { defaults.set(soundFeedbackEnabled, forKey: Key.soundFeedbackEnabled) }
     }
     /// Hiding the status item does not quit Glance; a relaunch still routes
     /// through `AppDelegate.applicationShouldHandleReopen` to show Settings.
@@ -241,11 +226,6 @@ final class GlanceSettings {
     /// show something recognizable when that display is disconnected.
     var preferredDisplayName: String? {
         didSet { defaults.set(preferredDisplayName, forKey: Key.preferredDisplayName) }
-    }
-    /// Enforced by `SessionAutoLocker`, not here — this is only the stored
-    /// preference.
-    var autoLockInterval: AutoLockInterval {
-        didSet { defaults.set(autoLockInterval.rawValue, forKey: Key.autoLockIntervalDays) }
     }
     /// Device `uniqueID`s, not device objects — devices can disconnect/
     /// reconnect between launches, but their unique ID is stable.
@@ -296,6 +276,7 @@ final class GlanceSettings {
             .flatMap(LivenessMode.init(rawValue:)) ?? .light
         // Matches `DetectionDistanceLevel.standard` — see RecognitionSettingsPage.swift.
         minimumFaceWidth = defaults.object(forKey: Key.minimumFaceWidth) as? Float ?? 0.21
+        lowLightBoostEnabled = defaults.object(forKey: Key.lowLightBoostEnabled) as? Bool ?? true
 
         // Resolve the stored style first, `.none` included, then split it
         // into the pick + the on/off flag the UI now works in.
@@ -325,21 +306,21 @@ final class GlanceSettings {
             }
         unlockTriggers = storedTriggers.map(Set.init).flatMap { $0.isEmpty ? nil : $0 }
             ?? [.onWake, .onLock]
+        unlockTerminalSudo = defaults.object(forKey: Key.unlockTerminalSudo) as? Bool ?? true
+        unlockSystemPasswordPrompts = defaults.object(forKey: Key.unlockSystemPasswordPrompts) as? Bool ?? true
         retryOnHover = defaults.object(forKey: Key.retryOnHover) as? Bool ?? true
         faceDetectionSeconds = (defaults.object(forKey: Key.faceDetectionSeconds) as? Int)
             .map { min(max($0, Self.faceDetectionRange.lowerBound), Self.faceDetectionRange.upperBound) }
             ?? 5
         autoRetryOnce = defaults.object(forKey: Key.autoRetryOnce) as? Bool ?? false
         hapticFeedbackEnabled = defaults.object(forKey: Key.hapticFeedbackEnabled) as? Bool ?? true
+        soundFeedbackEnabled = defaults.object(forKey: Key.soundFeedbackEnabled) as? Bool ?? false
         // Keep the icon available for existing and new installs unless the
         // user explicitly opts into the background-only mode.
         showsInMenuBar = defaults.object(forKey: Key.showsInMenuBar) as? Bool ?? true
         preferredDisplayID = defaults.string(forKey: Key.preferredDisplayID)
         preferredDisplayName = defaults.string(forKey: Key.preferredDisplayName)
 
-        // Defaults to 30 days
-        autoLockInterval = (defaults.object(forKey: Key.autoLockIntervalDays) as? Int)
-            .flatMap(AutoLockInterval.init(rawValue:)) ?? .thirtyDays
         defaultCameraID = defaults.string(forKey: Key.defaultCameraID)
         builtInDisplayCameraID = defaults.string(forKey: Key.builtInDisplayCameraID)
         externalDisplayCameraID = defaults.string(forKey: Key.externalDisplayCameraID)

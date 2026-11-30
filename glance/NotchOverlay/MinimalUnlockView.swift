@@ -11,6 +11,8 @@ struct MinimalUnlockView: View {
     let media: ScanMedia
     /// Owned by the caller (not derived from `media`) so the glyph and video can be offset from each other.
     let isUnlocked: Bool
+    var scanContext: NotchOverlayController.ScanContext = .lockScreen
+    var isFailure: Bool = false
     /// Inset from the silhouette's left/right edges. The caller adds the
     /// notch's flare allowance into this where it applies.
     let edgeInset: CGFloat
@@ -21,17 +23,21 @@ struct MinimalUnlockView: View {
     var pulseScale: CGFloat = 1
     var pulseOpacity: Double = 1
 
+    private var glyphName: String {
+        scanContext.glyphName(isUnlocked: isUnlocked, isFailure: isFailure)
+    }
+
     var body: some View {
         HStack(spacing: 0) {
-            Image(systemName: isUnlocked ? "lock.open.fill" : "lock.fill")
+            Image(systemName: glyphName)
                 .font(.system(size: lockIconSize, weight: .semibold))
                 .foregroundStyle(GlanceTheme.textPrimary)
                 // The explicit `.animation` below is required: the phase change that flips
-                // `isUnlocked` isn't itself wrapped in an animation transaction.
+                // `isUnlocked` or `isFailure` isn't itself wrapped in an animation transaction.
                 .contentTransition(.symbolEffect(.replace.magic(fallback: .replace)))
                 .animation(
                     .smooth(duration: NotchGeometry.minimalLockAnimationDuration),
-                    value: isUnlocked
+                    value: glyphName
                 )
                 .frame(width: mediaWidth)
 

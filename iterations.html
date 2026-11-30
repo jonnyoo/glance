@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Glance — Innovation Iterations Log</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --panel: #131722;
+      --panel-border: rgba(255, 255, 255, 0.08);
+      --text: #eef1f7;
+      --muted: #98a2b3;
+      --accent: #6aa6ff;
+      --success: #3dd68c;
+      --success-bg: rgba(61, 214, 140, 0.12);
+      --pill-bg: rgba(106, 166, 255, 0.12);
+      --code-bg: rgba(255, 255, 255, 0.06);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 40px 20px 72px;
+      background: radial-gradient(circle at top center, #151c2c 0%, var(--bg) 55%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+      line-height: 1.55;
+    }
+
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 32px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--panel-border);
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .timeline {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 22px 24px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .card-title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .iter-badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--pill-bg);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    .card h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 650;
+    }
+
+    .status-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--success-bg);
+      color: var(--success);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .summary {
+      margin: 0 0 14px;
+      color: #d6dce7;
+      font-size: 14.5px;
+    }
+
+    .details-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    ul {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+
+    li + li {
+      margin-top: 5px;
+    }
+
+    code {
+      font-family: "SF Mono", ui-monospace, Menlo, monospace;
+      font-size: 12px;
+      background: var(--code-bg);
+      color: #e4ebf7;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    .meta {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--panel-border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Glance — Continuous Innovation Log</h1>
+      <p class="subtitle">
+        Each iteration implements an end-to-end feature or reliability upgrade, verifies Universal Release builds &amp; liveness tests (without overwriting <code>/Applications/Glance.app</code>), and commits cleanly to <code>main</code>.
+      </p>
+    </header>
+
+    <main class="timeline">
+      <!-- ITERATION_CARDS_START -->
+      <article class="card" id="iteration-6">
+        <div class="card-header">
+          <div class="card-title-group">
+            <span class="iter-badge">Fix v1.3.2</span>
+            <h2>Surface Stale Ad-Hoc Accessibility Permission &amp; Injection Logs</h2>
+          </div>
+          <div class="status-group">
+            <span class="status-pill">Universal Release Built</span>
+            <span class="status-pill">Liveness Selftest Passed</span>
+          </div>
+        </div>
+        <p class="summary">
+          Diagnosed via live logs that face recognition (<code>0.72–0.85</code> cosine similarity) and liveness were already succeeding, and unlock failed silently at password injection because rebuilding an ad-hoc app changes its CDHash and invalidates macOS TCC Accessibility (<code>csreq</code>) even while the toggle still looks enabled in System Settings.
+        </p>
+        <div class="details-grid">
+          <ul>
+            <li>Added explicit Accessibility status warning (<code>Status: Needs Accessibility Permission</code>) and an actionable <strong>Grant Accessibility Permission…</strong> item in the menu bar dropdown in <code>glanceApp.swift</code>.</li>
+            <li>Updated <code>UnlockActivityLog</code> entries to distinguish <code>Accessibility permission needed</code> from other password injection errors in <code>FaceUnlockCoordinator.swift</code>.</li>
+            <li>Added end-of-scan exit reason and injection result logging to <code>com.jonathan.glance:unlock</code>.</li>
+          </ul>
+        </div>
+        <div class="meta">
+          <span><strong>Files:</strong> <code>FaceUnlockCoordinator.swift</code>, <code>glanceApp.swift</code></span>
+        </div>
+      </article>
+
+      <article class="card" id="iteration-5">
+        <div class="card-header">
+          <div class="card-title-group">
+            <span class="iter-badge">Fix v1.3.1</span>
+            <h2>Fix Indoor Face Verification Regression in Low-Light Fallback</h2>
+          </div>
+          <div class="status-group">
+            <span class="status-pill">Universal Release Built</span>
+            <span class="status-pill">Liveness Selftest Passed</span>
+          </div>
+        </div>
+        <p class="summary">
+          Fixed a regression introduced in Iteration 1 where dim-room indoor frames caused <code>recognizeWithLowLightFallback</code> to discard valid initial face detections in favor of heavily tone-mapped frames, shifting ArcFace embeddings away from enrolled templates and doubling per-frame latency.
+        </p>
+        <div class="details-grid">
+          <ul>
+            <li>Updated <code>FaceRecognitionPipeline.recognizeWithLowLightFallback</code> so an already-detected face is never replaced by a boosted frame; fallback now triggers solely on <code>noFaceDetected</code>.</li>
+            <li>Tightened <code>LowLightEnhancer.dimLumaThreshold</code> from <code>0.28</code> to <code>0.16</code> and replaced non-linear <code>CIHighlightShadowAdjust</code> with gentle monotonic exposure + gamma lift (<code>CIGammaAdjust</code>).</li>
+            <li>Ensured <code>FaceEnrollmentStore.commitEnrollment</code> marks <code>hasLoadedSuccessfully = true</code>, added pre-scan identity reload safety, and added non-PII <code>os.Logger</code> diagnostics to <code>FaceUnlockCoordinator</code>.</li>
+          </ul>
+        </div>
+        <div class="meta">
+          <span><strong>Files:</strong> <code>FaceRecognitionPipeline.swift</code>, <code>LowLightEnhancer.swift</code>, <code>FaceEnrollmentStore.swift</code>, <code>FaceUnlockCoordinator.swift</code></span>
+        </div>
+      </article>
+
+      <article class="card" id="iteration-4">
+        <div class="card-header">
+          <div class="card-title-group">
+            <span class="iter-badge">Iteration 4</span>
+            <h2>Context-Aware Notch Glyphs &amp; Optional Sound Feedback</h2>
+          </div>
+          <div class="status-group">
+            <span class="status-pill">Universal Release Built</span>
+            <span class="status-pill">Liveness Selftest Passed</span>
+          </div>
+        </div>
+        <p class="summary">
+          Gives the Minimal notch/pill overlay instant visual context for what Glance is unlocking (<code>lock.fill</code> for Lock Screen, <code>terminal.fill</code> → <code>checkmark.circle.fill</code> for Terminal <code>sudo</code>, and <code>key.fill</code> for System Dialogs, plus dedicated failure glyphs) alongside an opt-in chime for unlocked-screen prompt unlocks.
+        </p>
+        <div class="details-grid">
+          <ul>
+            <li>Added <code>NotchOverlayController.ScanContext</code> (<code>.lockScreen</code>, <code>.terminalSudo</code>, <code>.systemDialog</code>) and persisted <code>scanContext</code> into <code>beginScanning(context:)</code> and <code>present(styleOverride:autoTimeout:context:onRetry:)</code>.</li>
+            <li>Extended <code>MinimalUnlockView</code> and <code>NotchOverlayView</code> with context-aware scanning, unlocked, and failure SF Symbols (held cleanly across collapse transitions).</li>
+            <li>Added opt-in <code>soundFeedbackEnabled</code> (default <code>false</code>) in <code>GlanceSettings</code>, exposed a <strong>Sound feedback</strong> toggle in <code>GeneralSettingsPage</code>, and played a subtle <code>Tink</code> chime on successful unlocked-screen prompt matches in <code>FaceUnlockCoordinator</code>.</li>
+          </ul>
+        </div>
+        <div class="meta">
+          <span><strong>Files:</strong> <code>NotchOverlayController.swift</code>, <code>MinimalUnlockView.swift</code>, <code>NotchOverlayView.swift</code>, <code>GlanceSettings.swift</code>, <code>GeneralSettingsPage.swift</code>, <code>FaceUnlockCoordinator.swift</code></span>
+        </div>
+      </article>
+
+      <article class="card" id="iteration-3">
+        <div class="card-header">
+          <div class="card-title-group">
+            <span class="iter-badge">Iteration 3</span>
+            <h2>Privacy-Safe In-Memory Unlock Activity Log</h2>
+          </div>
+          <div class="status-group">
+            <span class="status-pill">Universal Release Built</span>
+            <span class="status-pill">Liveness Selftest Passed</span>
+          </div>
+        </div>
+        <p class="summary">
+          Gives users clear visibility into what Glance unlocked (or why a scan didn't trigger an unlock) directly inside General Settings while keeping all activity strictly ephemeral in RAM with zero screenshots, passwords, or prompt text stored.
+        </p>
+        <div class="details-grid">
+          <ul>
+            <li>Added <code>UnlockActivityLog</code> and <code>UnlockActivityEntry</code> with an in-memory 20-entry ring buffer tracking timestamps, target (<code>Lock Screen</code>, <code>Terminal sudo</code>, <code>System Dialog</code>), outcome label, and non-sensitive detail tags (such as <code>Low-light boost</code>).</li>
+            <li>Wired scan outcomes into <code>FaceUnlockCoordinator.recordActivity(target:outcome:)</code> across lock-screen, terminal sudo, and system authorization prompt cycles while filtering out manual dismissals (<code>.targetLost</code>).</li>
+            <li>Added a <strong>Recent activity</strong> section with one-click <strong>Clear</strong> in <code>GeneralSettingsPage</code>.</li>
+          </ul>
+        </div>
+        <div class="meta">
+          <span><strong>Files:</strong> <code>UnlockActivityLog.swift</code>, <code>FaceUnlockCoordinator.swift</code>, <code>GeneralSettingsPage.swift</code></span>
+        </div>
+      </article>
+
+      <article class="card" id="iteration-2">
+        <div class="card-header">
+          <div class="card-title-group">
+            <span class="iter-badge">Iteration 2</span>
+            <h2>1-Hour Pause Snooze &amp; Live Menu Bar Status</h2>
+          </div>
+          <div class="status-group">
+            <span class="status-pill">Universal Release Built</span>
+            <span class="status-pill">Liveness Selftest Passed</span>
+          </div>
+        </div>
+        <p class="summary">
+          Adds a temporary snooze control so users can pause face unlock for 1 hour without losing their saved toggle preference, plus a live menu bar dropdown showing current engine state and the most recent unlock outcome.
+        </p>
+        <div class="details-grid">
+          <ul>
+            <li>Extended <code>FaceUnlockCoordinator</code> with <code>pausedUntil</code>, <code>isPaused</code>, <code>isEffectivelyEnabled</code>, <code>pause(for:)</code> (default 3600s with auto-resume task), and <code>resumeFromPause()</code>.</li>
+            <li>Gated lock-screen triggers, Space-key triggers, auto-retries, and unlocked-prompt scanning through <code>isEffectivelyEnabled</code> without altering persisted <code>isFaceUnlockEnabled</code>.</li>
+            <li>Added <code>menuBarStatusLine</code>, <code>menuBarLastAttemptLine</code>, and <code>lastOutcomeAt</code> tracking on coordinator outcome updates.</li>
+            <li>Implemented <code>NSMenuDelegate.menuNeedsUpdate(_:)</code> in <code>AppDelegate</code> to display live status (<code>Active</code>, <code>Paused until HH:MM</code>, or <code>Off</code>), last unlock outcome, <strong>Pause for 1 Hour</strong> / <strong>Resume Face Unlock</strong>, and reactive <code>appearsDisabled</code> dimming on the menu bar icon.</li>
+          </ul>
+        </div>
+        <div class="meta">
+          <span><strong>Files:</strong> <code>FaceUnlockCoordinator.swift</code>, <code>glanceApp.swift</code></span>
+        </div>
+      </article>
+
+      <article class="card" id="iteration-1">
+        <div class="card-header">
+          <div class="card-title-group">
+            <span class="iter-badge">Iteration 1</span>
+            <h2>In-Memory Low-Light Frame Enhancement Fallback</h2>
+          </div>
+          <div class="status-group">
+            <span class="status-pill">Universal Release Built</span>
+            <span class="status-pill">Liveness Selftest Passed</span>
+          </div>
+        </div>
+        <p class="summary">
+          Improves face detection and embedding match reliability in dim rooms without slowing down well-lit scans. If standard recognition yields no usable face and frame mean luminance is below threshold, Glance runs an in-memory Core Image exposure and shadow boost pass and retries recognition once on that frame.
+        </p>
+        <div class="details-grid">
+          <ul>
+            <li>Added <code>LowLightEnhancer</code> (<code>meanLuma(of:)</code>, <code>isDim(_:)</code> below <code>0.28</code>, and Core Image <code>CIExposureAdjust</code> + <code>CIHighlightShadowAdjust</code> enhancement) with zero disk persistence.</li>
+            <li>Extended <code>FaceRecognitionPipeline</code> with <code>recognizeWithLowLightFallback(in:preferNear:allowBoost:)</code> and <code>FaceRecognitionResult.usedLowLightBoost</code>.</li>
+            <li>Added persistent <code>lowLightBoostEnabled</code> setting (default <code>true</code>) and a <strong>Low-light boost</strong> toggle in <code>RecognitionSettingsPage</code>.</li>
+            <li>Updated <code>FaceUnlockCoordinator.observeScanWindow</code> to use the fallback pipeline and tag <code>lastOutcome</code> when low-light boost assists matching.</li>
+          </ul>
+        </div>
+        <div class="meta">
+          <span><strong>Files:</strong> <code>LowLightEnhancer.swift</code>, <code>FaceRecognitionPipeline.swift</code>, <code>GlanceSettings.swift</code>, <code>RecognitionSettingsPage.swift</code>, <code>FaceUnlockCoordinator.swift</code></span>
+        </div>
+      </article>
+      <!-- ITERATION_CARDS_END -->
+    </main>
+  </div>
+</body>
+</html>

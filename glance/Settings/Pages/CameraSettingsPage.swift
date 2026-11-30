@@ -6,66 +6,12 @@
 import SwiftUI
 
 struct CameraSettingsPage: View {
-    @Bindable var pocController: POCController
     @State private var devices: [CameraDevice] = CameraDeviceCatalog.availableDevices()
     @Bindable private var settings = GlanceSettings.shared
     @State private var previewCamera = CameraManager()
     @State private var isPreviewShown = false
 
-    @State private var isUnlocking = false
-    @State private var sessionError: String?
-
-    private var isSessionUnlocked: Bool { pocController.isSessionUnlocked }
-
     var body: some View {
-        ZStack(alignment: .top) {
-            lockedState
-                .opacity(isSessionUnlocked ? 0 : 1)
-                .allowsHitTesting(!isSessionUnlocked)
-                .accessibilityHidden(isSessionUnlocked)
-
-            unlockedState
-                .opacity(isSessionUnlocked ? 1 : 0)
-                .allowsHitTesting(isSessionUnlocked)
-                .accessibilityHidden(!isSessionUnlocked)
-        }
-        .animation(SettingsMetrics.stateTransitionAnimation, value: isSessionUnlocked)
-        // Gated on isSessionUnlocked so the header's refresh icon doesn't
-        // show while this page is displaying the locked prompt.
-        .preference(
-            key: HeaderTrailingActionKey.self,
-            value: isSessionUnlocked ? HeaderAction(perform: refreshDevices) : nil
-        )
-        .onAppear { pocController.refreshCredentialStatus() }
-        .onChange(of: isSessionUnlocked) { _, unlocked in
-            guard !unlocked else { return }
-            hidePreview()
-        }
-        .onDisappear { hidePreview() }
-        // Password/name/enrollment flows run in the notch, outside this
-        // window, so nothing else prompts a re-check once one closes.
-        .onChange(of: NotchOverlayController.shared.phase) { _, newPhase in
-            guard newPhase == .closed else { return }
-            pocController.refreshCredentialStatus()
-        }
-    }
-
-    // MARK: - Locked
-
-    private var lockedState: some View {
-        SettingsEmptyStateView(
-            icon: "lock.fill",
-            message: "Session locked",
-            buttonTitle: isUnlocking ? "Authenticating…" : "Unlock session",
-            isButtonEnabled: !isUnlocking,
-            caption: sessionError,
-            action: unlock
-        )
-    }
-
-    // MARK: - Unlocked
-
-    private var unlockedState: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.rowSpacing) {
             SettingsGroup {
                 cameraPicker(title: "Default", selection: $settings.defaultCameraID)
@@ -89,6 +35,8 @@ struct CameraSettingsPage: View {
                 SettingsCaption(text: error)
             }
         }
+        .preference(key: HeaderTrailingActionKey.self, value: HeaderAction(perform: refreshDevices))
+        .onDisappear { hidePreview() }
         .onChange(of: settings.defaultCameraID) { restartPreview() }
         .onChange(of: settings.builtInDisplayCameraID) { restartPreview() }
         .onChange(of: settings.externalDisplayCameraID) { restartPreview() }
@@ -149,17 +97,5 @@ struct CameraSettingsPage: View {
             return "System default"
         }
         return device.name
-    }
-
-    // MARK: - Actions
-
-    private func unlock() {
-        isUnlocking = true
-        sessionError = nil
-        Task {
-            await pocController.unlockSession()
-            sessionError = pocController.sessionError
-            isUnlocking = false
-        }
     }
 }

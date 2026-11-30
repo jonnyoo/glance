@@ -47,7 +47,6 @@ struct FaceLabView: View {
                 }
 
                 modelStatusSection
-                sessionLockSection
                 previewSection
                 detectionSection
                 livenessSection
@@ -66,7 +65,7 @@ struct FaceLabView: View {
         // it closes. Same trick YourFaceSettingsPage uses.
         .onChange(of: NotchOverlayController.shared.phase) { _, newPhase in
             guard newPhase == .closed else { return }
-            controller.store.reloadIfUnlocked()
+            controller.store.reload()
         }
     }
 
@@ -90,27 +89,6 @@ struct FaceLabView: View {
                     .foregroundStyle(.orange)
             }
             Spacer()
-        }
-    }
-
-    // MARK: - Session lock (face data is encrypted under the session key)
-
-    private var sessionLockSection: some View {
-        Group {
-            if controller.store.isLocked {
-                HStack {
-                    Circle().fill(.red).frame(width: 8, height: 8)
-                    Text("Session locked — enrolled faces are encrypted and can't be read or saved yet.")
-                        .font(.caption)
-                    Spacer()
-                    Button("Unlock") {
-                        Task { await controller.unlockSession() }
-                    }
-                }
-                if let error = controller.sessionError {
-                    Text(error).font(.caption).foregroundStyle(.red)
-                }
-            }
         }
     }
 
@@ -400,11 +378,11 @@ struct FaceLabView: View {
                     Button("Capture Sample") {
                         controller.captureSample()
                     }
-                    .disabled(controller.currentResult == nil || controller.store.isLocked)
+                    .disabled(controller.currentResult == nil)
                 }
 
                 if controller.store.identities.isEmpty {
-                    Text(controller.store.isLocked ? "Unlock the session to view enrolled identities." : "No identities enrolled yet.")
+                    Text("No identities enrolled yet.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -447,13 +425,11 @@ struct FaceLabView: View {
                     Button("Add Identity") {
                         controller.startAddIdentity()
                     }
-                    .disabled(controller.store.isLocked || enrollmentFlowIsRunning)
+                    .disabled(enrollmentFlowIsRunning)
                 }
 
                 if controller.store.identities.isEmpty {
-                    Text(controller.store.isLocked
-                         ? "Unlock the session to view enrolled identities."
-                         : "No identities enrolled yet — run the guided nine-pose capture with Add Identity.")
+                    Text("No identities enrolled yet — run the guided nine-pose capture with Add Identity.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
