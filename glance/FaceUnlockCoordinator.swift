@@ -24,13 +24,52 @@ final class FaceUnlockCoordinator {
     var isEnabled: Bool {
         didSet {
             GlanceSettings.shared.isFaceUnlockEnabled = isEnabled
-            if isEnabled {
+            if !isEnabled {
+                pauseExpirationTask?.cancel()
+                pauseExpirationTask = nil
+                pausedUntil = nil
+            }
+            if isEffectivelyEnabled {
                 promptMonitor.isMonitoringEnabled = !LockMonitor.isScreenActuallyLocked()
             } else {
                 promptMonitor.isMonitoringEnabled = false
                 disarmOverlay()
             }
         }
+    }
+
+    /// Optional temporary snooze deadline. While active, lock-screen and prompt scanning are suppressed without mutating `isEnabled`.
+    private(set) var pausedUntil: Date?
+    private var pauseExpirationTask: Task<Void, Never>?
+
+    var isPaused: Bool {
+        guard let pausedUntil else { return false }
+        return pausedUntil > .now
+    }
+
+    var isEffectivelyEnabled: Bool {
+        isEnabled && !isPaused
+    }
+
+    var menuBarStatusLine: String {
+        if !isEnabled {
+            return "Status: Off"
+        }
+        if let pausedUntil, pausedUntil > .now {
+            let formatted = DateFormatter.localizedString(from: pausedUntil, dateStyle: .none, timeStyle: .short)
+            return "Status: Paused until \(formatted)"
+        }
+        return "Status: Active"
+    }
+
+    var menuBarLastAttemptLine: String? {
+        guard let lastOutcome else { return nil }
+        let compact = lastOutcome.count > 48 ? String(lastOutcome.prefix(45)) + "…" : lastOutcome
+        if let lastOutcomeAt {
+            let time = DateFormatter.localizedString(from: lastOutcomeAt, dateStyle: .none, timeStyle: .short)
+            return "Last (\(time)): \(compact)"
+        }
+        return "Last: \(compact)"
     }
 
     /// Kept independent from Face Lab's own `threshold` so tuning the debug tool never silently changes the real unlock gate.
@@ -47,7 +86,12 @@ final class FaceUnlockCoordinator {
     private let wrongFaceGraceDuration: Duration = .seconds(2)
 
     private(set) var statusMessage = "Idle"
-    private(set) var lastOutcome: String?
+    private(set) var lastOutcome: String? {
+        didSet {
+            lastOutcomeAt = lastOutcome == nil ? nil : Date()
+        }
+    }
+    private(set) var lastOutcomeAt: Date?
 
     private var hasArmedForCurrentLock = false
     /// One-shot per lock session — an auto-retry that could itself auto-retry would loop the camera for the whole lock session.
@@ -83,7 +127,40 @@ final class FaceUnlockCoordinator {
         spaceKeyMonitor.onSpaceKeyDown = { [weak self] in self?.handleSpaceKeyPress() }
         observeLockAndWakeEvents()
         observeUnlockedPromptEvents()
-        promptMonitor.isMonitoringEnabled = isEnabled && !LockMonitor.isScreenActuallyLocked()
+        promptMonitor.isMonitoringEnabled = isEffectivelyEnabled && !LockMonitor.isScreenActuallyLocked()
+    }
+
+    /// Temporarily snoozes face unlock for `duration` seconds without disabling the persistent setting.
+    func pause(for duration: TimeInterval = 3600) {
+        guard duration > 0 else {
+            resumeFromPause()
+            return
+        }
+        let deadline = Date().addingTimeInterval(duration)
+        pausedUntil = deadline
+        pauseExpirationTask?.cancel()
+        promptMonitor.isMonitoringEnabled = false
+        disarmOverlay()
+        let formatted = DateFormatter.localizedString(from: deadline, dateStyle: .none, timeStyle: .short)
+        statusMessage = "Paused until \(formatted)"
+
+        pauseExpirationTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(duration))
+            guard !Task.isCancelled else { return }
+            self?.resumeFromPause()
+        }
+    }
+
+    /// Ends any active snooze immediately and restores monitoring according to `isEnabled`.
+    func resumeFromPause() {
+        pauseExpirationTask?.cancel()
+        pauseExpirationTask = nil
+        guard pausedUntil != nil else { return }
+        pausedUntil = nil
+        statusMessage = "Idle"
+        promptMonitor.isMonitoringEnabled = isEffectivelyEnabled && !LockMonitor.isScreenActuallyLocked()
+        evaluateTrigger()
+        handleDetectedPromptChange()
     }
 
     /// Re-subscribes on every change — `withObservationTracking` only fires once per registration.
@@ -113,7 +190,7 @@ final class FaceUnlockCoordinator {
             } else {
                 spaceKeyMonitor.stop()
             }
-            promptMonitor.isMonitoringEnabled = isEnabled
+            promptMonitor.isMonitoringEnabled = isEffectivelyEnabled
             return
         }
         promptMonitor.isMonitoringEnabled = false
@@ -130,7 +207,7 @@ final class FaceUnlockCoordinator {
         // Runs before the hasArmedForCurrentLock guard — the space monitor's lifetime is tied to "locked + opted in," not to whether a scan already ran.
         updateSpaceMonitor()
 
-        guard isEnabled, !hasArmedForCurrentLock else { return }
+        guard isEffectivelyEnabled, !hasArmedForCurrentLock else { return }
         guard let signal = requiredTrigger(for: lockMonitor.lastEvent) else { return }
         // A pinned display that isn't connected bails entirely rather than showing up elsewhere; "Main display" (nil) always resolves.
         guard NotchGeometry.preferredScreen() != nil else { return }
@@ -179,7 +256,7 @@ final class FaceUnlockCoordinator {
         autoRetryTask?.cancel()
         autoRetryTask = nil
         activeUnlockedPrompt = nil
-        if !isEnabled || LockMonitor.isScreenActuallyLocked() {
+        if !isEffectivelyEnabled || LockMonitor.isScreenActuallyLocked() {
             handledPromptKeys.removeAll()
         }
         camera.stop()
@@ -212,7 +289,7 @@ final class FaceUnlockCoordinator {
         }
 
         guard !LockMonitor.isScreenActuallyLocked(),
-              isEnabled,
+              isEffectivelyEnabled,
               NotchOverlayController.shared.phase != .onboarding,
               NotchGeometry.preferredScreen() != nil,
               SecureCredentialManager.hasStoredPassword()
@@ -247,7 +324,7 @@ final class FaceUnlockCoordinator {
     }
 
     private func runUnlockedPromptScanCycle(for prompt: ActivePasswordPrompt, generation: Int) async {
-        guard !LockMonitor.isScreenActuallyLocked(), isEnabled else {
+        guard !LockMonitor.isScreenActuallyLocked(), isEffectivelyEnabled else {
             activeUnlockedPrompt = nil
             return
         }
@@ -355,7 +432,7 @@ final class FaceUnlockCoordinator {
 
     /// Idempotent and safe to call on every lock/wake event. Deliberately does not prompt for Input Monitoring — a missing grant just means "don't listen."
     private func updateSpaceMonitor() {
-        let shouldListen = isEnabled
+        let shouldListen = isEffectivelyEnabled
             && GlanceSettings.shared.unlockTriggers.contains(.onSpace)
             && LockMonitor.isScreenActuallyLocked()
             && SpaceKeyMonitor.hasInputMonitoringAccess()
@@ -368,7 +445,7 @@ final class FaceUnlockCoordinator {
 
     /// Runs the same gate chain as `evaluateTrigger`, then starts a scan. Independent of `LockMonitor` events, so doesn't touch `hasArmedForCurrentLock`.
     private func handleSpaceKeyPress() {
-        guard isEnabled,
+        guard isEffectivelyEnabled,
               GlanceSettings.shared.unlockTriggers.contains(.onSpace),
               LockMonitor.isScreenActuallyLocked(),
               NotchGeometry.preferredScreen() != nil,
@@ -500,7 +577,7 @@ final class FaceUnlockCoordinator {
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self else { return }
             // Re-check rather than trust the delay: the user may have unlocked by password or retried manually while this waited.
-            guard LockMonitor.isScreenActuallyLocked(), self.isEnabled else { return }
+            guard LockMonitor.isScreenActuallyLocked(), self.isEffectivelyEnabled else { return }
             if self.showsUI {
                 guard NotchOverlayController.shared.phase == .closed else { return }
             }

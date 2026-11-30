@@ -170,6 +170,33 @@
 
     <main class="timeline">
       <!-- ITERATION_CARDS_START -->
+      <article class="card" id="iteration-2">
+        <div class="card-header">
+          <div class="card-title-group">
+            <span class="iter-badge">Iteration 2</span>
+            <h2>1-Hour Pause Snooze &amp; Live Menu Bar Status</h2>
+          </div>
+          <div class="status-group">
+            <span class="status-pill">Universal Release Built</span>
+            <span class="status-pill">Liveness Selftest Passed</span>
+          </div>
+        </div>
+        <p class="summary">
+          Adds a temporary snooze control so users can pause face unlock for 1 hour without losing their saved toggle preference, plus a live menu bar dropdown showing current engine state and the most recent unlock outcome.
+        </p>
+        <div class="details-grid">
+          <ul>
+            <li>Extended <code>FaceUnlockCoordinator</code> with <code>pausedUntil</code>, <code>isPaused</code>, <code>isEffectivelyEnabled</code>, <code>pause(for:)</code> (default 3600s with auto-resume task), and <code>resumeFromPause()</code>.</li>
+            <li>Gated lock-screen triggers, Space-key triggers, auto-retries, and unlocked-prompt scanning through <code>isEffectivelyEnabled</code> without altering persisted <code>isFaceUnlockEnabled</code>.</li>
+            <li>Added <code>menuBarStatusLine</code>, <code>menuBarLastAttemptLine</code>, and <code>lastOutcomeAt</code> tracking on coordinator outcome updates.</li>
+            <li>Implemented <code>NSMenuDelegate.menuNeedsUpdate(_:)</code> in <code>AppDelegate</code> to display live status (<code>Active</code>, <code>Paused until HH:MM</code>, or <code>Off</code>), last unlock outcome, <strong>Pause for 1 Hour</strong> / <strong>Resume Face Unlock</strong>, and reactive <code>appearsDisabled</code> dimming on the menu bar icon.</li>
+          </ul>
+        </div>
+        <div class="meta">
+          <span><strong>Files:</strong> <code>FaceUnlockCoordinator.swift</code>, <code>glanceApp.swift</code></span>
+        </div>
+      </article>
+
       <article class="card" id="iteration-1">
         <div class="card-header">
           <div class="card-title-group">

@@ -45,7 +45,7 @@ struct glanceApp: App {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Owns the long-lived controllers so every Settings page shares the same instances instead of
     /// each spinning up its own camera/lock-monitor (see AppEnvironment.swift). Lives here rather than as `@State` because
     /// `@NSApplicationDelegateAdaptor` constructs this delegate before the scene body runs, so it's always safe to read.
@@ -128,6 +128,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.image = icon
 
         let menu = NSMenu()
+        menu.delegate = self
+        rebuildStatusMenu(menu)
+
+        item.menu = menu
+        statusItem = item
+        observeCoordinatorStatusForMenuBar()
+        updateStatusBarAppearance()
+    }
+
+    private func observeCoordinatorStatusForMenuBar() {
+        withObservationTracking {
+            _ = environment.faceUnlockCoordinator.isEnabled
+            _ = environment.faceUnlockCoordinator.pausedUntil
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, self.statusItem != nil else { return }
+                self.observeCoordinatorStatusForMenuBar()
+                self.updateStatusBarAppearance()
+            }
+        }
+    }
+
+    private func updateStatusBarAppearance() {
+        statusItem?.button?.appearsDisabled = !environment.faceUnlockCoordinator.isEffectivelyEnabled
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        rebuildStatusMenu(menu)
+    }
+
+    private func rebuildStatusMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let coordinator = environment.faceUnlockCoordinator
+
+        let statusLineItem = NSMenuItem(title: coordinator.menuBarStatusLine, action: nil, keyEquivalent: "")
+        statusLineItem.isEnabled = false
+        let statusSymbol = !coordinator.isEnabled
+            ? "eye.slash"
+            : (coordinator.isPaused ? "pause.circle.fill" : "faceid")
+        statusLineItem.image = NSImage(systemSymbolName: statusSymbol, accessibilityDescription: nil)
+        menu.addItem(statusLineItem)
+
+        if let lastLine = coordinator.menuBarLastAttemptLine {
+            let lastItem = NSMenuItem(title: lastLine, action: nil, keyEquivalent: "")
+            lastItem.isEnabled = false
+            menu.addItem(lastItem)
+        }
+
+        menu.addItem(.separator())
+
+        if coordinator.isEnabled {
+            if coordinator.isPaused {
+                let resumeItem = NSMenuItem(title: "Resume Face Unlock", action: #selector(resumeFaceUnlock), keyEquivalent: "")
+                resumeItem.target = self
+                resumeItem.image = NSImage(systemSymbolName: "play.circle.fill", accessibilityDescription: nil)
+                menu.addItem(resumeItem)
+            } else {
+                let pauseItem = NSMenuItem(title: "Pause for 1 Hour", action: #selector(pauseFaceUnlockForOneHour), keyEquivalent: "")
+                pauseItem.target = self
+                pauseItem.image = NSImage(systemSymbolName: "pause.circle.fill", accessibilityDescription: nil)
+                menu.addItem(pauseItem)
+            }
+            menu.addItem(.separator())
+        }
 
         let settingsItem = NSMenuItem(title: "Settings", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settingsItem.target = self
@@ -137,9 +201,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let quitItem = NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quitItem.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: nil)
         menu.addItem(quitItem)
+    }
 
-        item.menu = menu
-        statusItem = item
+    @objc private func pauseFaceUnlockForOneHour() {
+        environment.faceUnlockCoordinator.pause(for: 3600)
+        updateStatusBarAppearance()
+    }
+
+    @objc private func resumeFaceUnlock() {
+        environment.faceUnlockCoordinator.resumeFromPause()
+        updateStatusBarAppearance()
     }
 
     /// First-run gate: onboarding lives entirely in the notch, so this stays accessory. Called once at launch if onboarding
