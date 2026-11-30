@@ -21,21 +21,28 @@ enum SettingsTabIcon {
 
 /// Small "i" glyph that reveals a short explanation in a native popover on
 /// tap. Drop it next to a row's title (see `SettingsRowContent.info`) or
-/// standalone anywhere a setting needs a one-line explanation.
+/// standalone anywhere a setting needs a one-line explanation. `.warning`
+/// swaps the glyph for an amber triangle, for a choice that works but has a catch.
 struct SettingsInfoButton: View {
+    enum Style {
+        case info
+        case warning
+    }
+
     let text: String
+    var style: Style = .info
     @State private var isPresented = false
 
     var body: some View {
         Button {
             isPresented.toggle()
         } label: {
-            Image(systemName: "info.circle.fill")
+            Image(systemName: style == .info ? "info.circle.fill" : "exclamationmark.triangle.fill")
                 .font(.system(size: 12, weight: .regular))
-                .foregroundStyle(SettingsMetrics.textTertiary)
+                .foregroundStyle(style == .info ? SettingsMetrics.textTertiary : SettingsMetrics.cautionColor)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("More information")
+        .accessibilityLabel(style == .info ? "More information" : "Warning")
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             Text(text)
                 .font(.system(size: 12))

@@ -72,6 +72,13 @@ final class CameraManager: NSObject {
     /// Right after a deep-sleep wake the camera can still be re-enumerating, so "no device" is often only briefly true.
     private let deviceWaitAttempts = 4
     private let deviceWaitInterval: Duration = .milliseconds(500)
+    /// Formats that can't sustain this are stills-oriented (e.g. a Logitech C920's 2304×1536 tops out at 2 fps).
+    private let minimumFormatFrameRate: Float64 = 15
+    /// Cameras whose highest-resolution format produced no frames — they get a conservative ≤1080p format from then on.
+    /// Some webcams list formats they can't stream over the current link (a 4K mode behind a USB 2 hub). Set explicitly
+    /// rather than left to the preset, since the device would otherwise keep the format that failed.
+    @ObservationIgnored private var formatOverrideFailedDeviceIDs: Set<String> = []
+    @ObservationIgnored private var currentInputUsesCustomFormat = false
 
     override init() {
         super.init()
@@ -178,7 +185,10 @@ final class CameraManager: NSObject {
     /// A Mac that simply has no camera gets its error right away.
     private func attachDevice(generation: Int) async {
         var attempt = 1
-        while !reconcileDeviceIfNeeded() {
+        while true {
+            let device = await CameraDeviceCatalog.resolveDeviceForCapture()
+            guard generation == runGeneration else { return }
+            if let device, reconcileDevice(device) { return }
             guard inputIsStale, attempt < deviceWaitAttempts else {
                 errorMessage = "No camera device found."
                 return
@@ -191,25 +201,26 @@ final class CameraManager: NSObject {
 
     /// Called on every `start()` so a camera preference change in Settings takes effect without an app restart, and on
     /// every recovery. Returns whether a usable input is attached.
-    @discardableResult
-    private func reconcileDeviceIfNeeded() -> Bool {
-        guard let device = CameraDeviceCatalog.resolvedDevice(), device.isConnected else { return false }
-        if let currentInput, !inputIsStale, currentInput.device.isConnected,
+    private func reconcileDevice(_ device: AVCaptureDevice) -> Bool {
+        guard CameraDeviceCatalog.isUsable(device) else { return false }
+        if let currentInput, !inputIsStale, CameraDeviceCatalog.isUsable(currentInput.device),
            currentInput.device.uniqueID == device.uniqueID {
             return true
         }
+        Self.log.notice("Opening camera \(device.localizedName, privacy: .public) (\(device.deviceType.rawValue, privacy: .public))")
 
         session.beginConfiguration()
         if let currentInput {
             session.removeInput(currentInput)
         }
         currentInput = nil
+        currentInputUsesCustomFormat = false
         do {
             let input = try AVCaptureDeviceInput(device: device)
             if session.canAddInput(input) {
                 session.addInput(input)
                 currentInput = input
-                selectHighestResolutionFormat(for: device)
+                currentInputUsesCustomFormat = selectCaptureFormat(for: device)
             } else {
                 Self.log.error("Session refused input for \(device.localizedName, privacy: .public)")
             }
@@ -225,21 +236,34 @@ final class CameraManager: NSObject {
         return true
     }
 
-    /// Highest resolution regardless of fps — Vision still works from the downscaled frame; this only affects
-    /// what `CameraFrame.source` (and therefore `renderCrop`) has to work with.
-    private func selectHighestResolutionFormat(for device: AVCaptureDevice) {
-        let best = device.formats.max { lhs, rhs in
+    /// Highest resolution among formats that can actually stream — Vision still works from the downscaled frame; this
+    /// only affects what `CameraFrame.source` (and therefore `renderCrop`) has to work with. Returns whether the
+    /// high-resolution choice was applied (as opposed to the conservative fallback or the preset's own choice).
+    private func selectCaptureFormat(for device: AVCaptureDevice) -> Bool {
+        let conservative = formatOverrideFailedDeviceIDs.contains(device.uniqueID)
+        let minimumFrameRate = conservative ? 24 : minimumFormatFrameRate
+        let streamable = device.formats.filter { format in
+            if conservative {
+                let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+                guard max(dimensions.width, dimensions.height) <= 1920 else { return false }
+            }
+            return format.videoSupportedFrameRateRanges.contains { $0.maxFrameRate >= minimumFrameRate }
+        }
+        let best = streamable.max { lhs, rhs in
             let l = CMVideoFormatDescriptionGetDimensions(lhs.formatDescription)
             let r = CMVideoFormatDescriptionGetDimensions(rhs.formatDescription)
             return Int(l.width) * Int(l.height) < Int(r.width) * Int(r.height)
         }
-        guard let best else { return }
+        guard let best else { return false }
         do {
             try device.lockForConfiguration()
             device.activeFormat = best
             device.unlockForConfiguration()
+            return !conservative
         } catch {
-            errorMessage = "Couldn't select the camera's highest-resolution format: \(error.localizedDescription)"
+            // Not fatal: the preset's default format still works, just at a lower resolution for spoof-cue crops.
+            Self.log.error("Couldn't select a high-resolution format: \(error.localizedDescription, privacy: .public)")
+            return false
         }
     }
 
@@ -283,10 +307,21 @@ final class CameraManager: NSObject {
                 guard let self, !Task.isCancelled, self.wantsRunning, generation == self.runGeneration else { return }
                 guard !self.isRecovering, let reference = self.lastFrameAt ?? self.sessionStartedAt else { continue }
                 if ContinuousClock.now - reference >= self.frameTimeout {
-                    self.recover(reason: self.lastFrameAt == nil ? "no frames since start" : "frames stopped arriving")
+                    let neverDelivered = self.lastFrameAt == nil
+                    if neverDelivered { self.distrustCustomFormatIfExternal() }
+                    self.recover(reason: neverDelivered ? "no frames since start" : "frames stopped arriving")
                 }
             }
         }
+    }
+
+    /// A webcam that never delivers a frame on its custom format may not be able to stream it; built-in cameras always can,
+    /// and they're the ones a dead input after wake affects, so they keep their high-resolution format.
+    private func distrustCustomFormatIfExternal() {
+        guard currentInputUsesCustomFormat, let device = currentInput?.device,
+              device.deviceType != .builtInWideAngleCamera else { return }
+        formatOverrideFailedDeviceIDs.insert(device.uniqueID)
+        Self.log.notice("No frames from \(device.localizedName, privacy: .public) on its custom format; using its default format from now on")
     }
 
     /// Tears the session down to a fresh input and restarts it — the in-process equivalent of relaunching the app.

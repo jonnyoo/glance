@@ -300,6 +300,10 @@ enum SettingsMetrics {
         light: NSColor(white: 0, alpha: 0.20)
     )
 
+    /// A setting that works but has a catch (e.g. an iPhone camera that can't be used on the lock screen). Same amber
+    /// as `qualityFairColor`, named for what it means here.
+    static let cautionColor = qualityFairColor
+
     static let qualityTickWidth: CGFloat = 3.5
     static let qualityTickSpacing: CGFloat = 5.5
     static let qualityTickHeight: CGFloat = 26

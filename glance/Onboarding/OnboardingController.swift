@@ -918,8 +918,7 @@ final class OnboardingController {
 
     /// Same fallback `CameraDeviceCatalog.resolvedDevice()` uses once no override applies.
     private func resolveDefaultCameraDevice() -> AVCaptureDevice? {
-        AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
-            ?? AVCaptureDevice.default(for: .video)
+        CameraDeviceCatalog.fallbackDevice()
     }
 
     // MARK: - Guided enrollment

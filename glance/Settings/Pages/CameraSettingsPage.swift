@@ -131,6 +131,10 @@ struct CameraSettingsPage: View {
 
     private func cameraPicker(title: String, selection: Binding<String?>) -> some View {
         SettingsRowContent(title: title) {
+            if isContinuityCamera(selection.wrappedValue) {
+                SettingsInfoButton(text: Self.continuityCameraWarning, style: .warning)
+                    .padding(.trailing, 2)
+            }
             SettingsMenuPickerPill(label: cameraLabel(for: selection.wrappedValue)) {
                 Button("System default") { selection.wrappedValue = nil }
                 ForEach(devices) { device in
@@ -145,7 +149,16 @@ struct CameraSettingsPage: View {
         Task { devices = await CameraDeviceCatalog.loadAvailableDevices() }
     }
 
-    private func cameraLabel(for id: String?) -> String {
+    /// An iPhone pick works for the preview and Face Lab, but never on the lock screen (see `CameraDeviceCatalog.isUsable`).
+    private func isContinuityCamera(_ id: String?) -> Bool {
+        guard let id else { return false }
+        return devices.contains { $0.id == id && $0.isContinuityCamera }
+    }
+
+    private static let continuityCameraWarning =
+        "MacOS doesn't allow an iPhone camera start while your Mac is locked, so Glance uses another camera on the lock screen."
+
+        private func cameraLabel(for id: String?) -> String {
         guard let id, let device = devices.first(where: { $0.id == id }) else {
             return "System default"
         }
