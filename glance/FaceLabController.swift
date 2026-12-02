@@ -46,6 +46,9 @@ final class FaceLabController {
     /// Lets the debug view show raw measurements live (not just derived cue levels), to tell a wrong threshold from
     /// a measurement that isn't moving at all.
     private(set) var lastLivenessFrame: LivenessFrame?
+    /// What the glare cue actually measured: the native crop dimmed outside the face oval, counted glare in red,
+    /// excluded glare (background lights, collar) in yellow. Face Lab only — the unlock path never renders it.
+    private(set) var glareOverlay: CGImage?
 
     /// Drives mode/tuning locally rather than reading `GlanceSettings`, so experimenting here can't change what
     /// actually unlocks the Mac. Heavy by default since the point of this tab is watching the confirm cues.
@@ -117,6 +120,7 @@ final class FaceLabController {
         currentLiveness = .empty
         currentGeometry = .empty
         lastLivenessFrame = nil
+        glareOverlay = nil
         log("Camera stopped.")
     }
 
@@ -154,22 +158,28 @@ final class FaceLabController {
 
         let pipeline = self.pipeline
         do {
-            let (result, livenessFrame) = try await Task.detached(priority: .userInitiated) {
+            let (result, livenessFrame, overlay) = try await Task.detached(priority: .userInitiated) {
                 let result = try pipeline.recognize(in: cameraFrame.image)
                 let faceCrop = CameraManager.renderCrop(from: cameraFrame, imageRect: result.face.boundingBox)
-                return (result, LivenessFeatureExtractor.extract(from: result, frame: cameraFrame.image, faceCrop: faceCrop))
+                let extracted = LivenessFeatureExtractor.extractWithGlareOverlay(
+                    from: result, frame: cameraFrame.image, faceCrop: faceCrop
+                )
+                return (result, extracted.frame, extracted.glareOverlay)
             }.value
             detectedFaces = [result.face]
             currentResult = result
             lastLivenessFrame = livenessFrame
+            glareOverlay = overlay
             currentLiveness = livenessAnalyzer.observe(livenessFrame)
             currentGeometry = livenessAnalyzer.lastGeometry
         } catch FaceRecognitionPipelineError.noFaceDetected {
             detectedFaces = []
             currentResult = nil
+            glareOverlay = nil
         } catch {
             detectedFaces = []
             currentResult = nil
+            glareOverlay = nil
             log("Detection error: \(error.localizedDescription)")
         }
     }

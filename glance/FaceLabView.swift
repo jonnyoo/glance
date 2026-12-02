@@ -193,6 +193,23 @@ struct FaceLabView: View {
                             .overlay(Text("No face").font(.caption2).foregroundStyle(.secondary))
                     }
                 }
+
+                VStack(spacing: 4) {
+                    Text("Glare mask").font(.caption).foregroundStyle(.secondary)
+                    if let overlay = controller.glareOverlay {
+                        Image(overlay, scale: 1, orientation: .up, label: Text("Glare measurement region"))
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: 96, height: 96)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .help("What the gloss/glare cue measured. Dimmed: outside the face oval, or eyes/mouth (ignored). Red: white glare that counted. Cyan: sheen — tinted reflection that counted. Yellow: glare the mask excluded.")
+                    } else {
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color.gray.opacity(0.15))
+                            .frame(width: 96, height: 96)
+                            .overlay(Text("No face").font(.caption2).foregroundStyle(.secondary))
+                    }
+                }
             }
             .padding(.vertical, 4)
         }
@@ -343,7 +360,8 @@ struct FaceLabView: View {
                 Text("Left EAR: \(ratioString(frame.leftEyeAspectRatio))  Right EAR: \(ratioString(frame.rightEyeAspectRatio))  Nose offset: \(ratioString(frame.noseOffsetRatio))")
                 Text("Device overlap: \(percentString(frame.deviceOverlapFraction))")
                 if let glare = frame.glare {
-                    Text("Specular: \(String(format: "%.4f", glare.specularFraction))  Cluster: \(String(format: "%.2f", glare.specularClusterRatio))  Crop: \(Int(glare.cropPixelWidth))px")
+                    Text("Specular: \(String(format: "%.4f", glare.specularFraction))  Cluster: \(String(format: "%.2f", glare.specularClusterRatio))  Crop: \(Int(glare.cropPixelWidth))px  Mask: \(glare.maskSource.rawValue) \(String(format: "%.0f%%", glare.maskCoverage * 100))")
+                    Text("Sheen: \(String(format: "%.4f", glare.sheenFraction))  Largest sheen region: \(String(format: "%.4f", glare.sheenBlobFraction)) (counts from \(String(format: "%.2f", LivenessCues.sheenBlobFloor)))")
                 } else {
                     Text("Specular: — (no native-resolution crop this frame)")
                 }

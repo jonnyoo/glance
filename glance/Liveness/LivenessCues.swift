@@ -55,7 +55,7 @@ enum LivenessCue: String, CaseIterable, Hashable, Identifiable {
     /// One-line explanation of what firing actually means, for Face Lab.
     nonisolated var explanation: String {
         switch self {
-        case .glossGlare: return "Large flat specular highlight — glass/screen glare rather than skin's small scattered shine."
+        case .glossGlare: return "Large flat specular highlight on the face itself — glass/screen glare rather than skin's small scattered shine."
         case .deviceDetected: return "A device-shaped rectangle overlaps the face — a phone or tablet held up."
         case .flatVs3D: return "Held-out nose points miss the plane fit — the face has real depth."
         case .depthPose: return "Nose offset tracks head yaw — the nose sits off the eye plane, so this isn't flat."
@@ -283,17 +283,28 @@ nonisolated enum LivenessCues {
 
     /// Skin gives many small scattered specular points; glass gives one big
     /// flat blob. `specularFraction` alone would fire on a bright forehead,
-    /// so it's gated by how concentrated that glare is.
+    /// so it's gated by how concentrated that glare is. Both are measured only
+    /// inside the face oval (`GlareFaceMask`) — a light behind the head or a
+    /// white collar is also one tight bright blob, and must never count.
     nonisolated static func glossGlare(_ frame: LivenessFrame?) -> CueReading {
         guard let glare = frame?.glare else { return .none }
         let fractionScore = ramp(glare.specularFraction, floor: 0.01, ceiling: 0.08)
         let clusterFactor = ramp(glare.specularClusterRatio, floor: 0.3, ceiling: 1.0)
-        let level = fractionScore * (0.3 + 0.7 * clusterFactor)
+        let specularLevel = fractionScore * (0.3 + 0.7 * clusterFactor)
+        // A reflected screen on glass is a tinted veil that never clips to white, so the specular reading
+        // above misses it; one sizeable connected sheen region catches it. Already blob-based, so no cluster term.
+        let sheenLevel = ramp(glare.sheenBlobFraction, floor: sheenBlobFloor, ceiling: sheenBlobCeiling)
+        let level = max(specularLevel, sheenLevel)
         // Below ~50 native px of face there isn't enough detail to tell a
         // glare blob from a bright patch; ramps to full trust by ~130px.
         let confidence = ramp(Float(glare.cropPixelWidth), floor: 50, ceiling: 130)
         return CueReading(level: level, confidence: confidence)
     }
+
+    /// Largest sheen region, as a share of the face, where the sheen reading starts and saturates. Skin's own
+    /// shine (nose tip, a forehead spot) stays under the floor; a reflected window or UI bar is several percent.
+    nonisolated static let sheenBlobFloor: Float = 0.02
+    nonisolated static let sheenBlobCeiling: Float = 0.08
 
     /// Raw overlap fraction from `DeviceBezelDetector`, used directly rather than re-scaled.
     nonisolated static func deviceDetected(_ frame: LivenessFrame?) -> CueReading {
