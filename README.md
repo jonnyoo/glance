@@ -17,7 +17,7 @@
 Glance brings the FaceID-like experience of your iPhone to a Mac near you. Unlock your Mac with a glance — no typing, no reaching for the TouchID key. Everything runs on-device using Apple's Vision
 and Core ML frameworks, so your face data and your Mac password never touch the internet. The UI is built into your Macbook's notch with fluid dynamic island like animations.
 
-https://github.com/user-attachments/assets/77438826-80a9-4ab2-9fc3-42407a2d0adb
+https://github.com/user-attachments/assets/e12a840d-4e03-4295-8bb9-c85986caa1b5
 
 ---
 
