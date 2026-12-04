@@ -1,11 +1,18 @@
-#   
-![Glance](glance/Assets.xcassets/appicon.imageset/appicon.png)  
-Glance   
+<h1 align="center">
+  <br>
+  <a href="https://tryglance.app"><img src="glance/Assets.xcassets/appicon.imageset/appicon.png" alt="Glance" width="150"></a>
+  <br>
+  Glance
+  <br>
+</h1>
 
+<h3 align="center">Face unlock for your Mac</h3>
 
-### Face unlock for your Mac
-
-![MIT License](https://img.shields.io/badge/license-MIT-black.svg)![macOS 15+](https://img.shields.io/badge/macOS-15%2B-black.svg)![Swift](https://img.shields.io/badge/Swift-SwiftUI-black.svg)
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-black.svg" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/macOS-15%2B-black.svg" alt="macOS 15+">
+  <img src="https://img.shields.io/badge/Swift-SwiftUI-black.svg" alt="Swift">
+</p>
 
 Glance brings the FaceID-like experience of your iPhone to a Mac near you. Unlock your Mac with a glance — no typing, no reaching for the TouchID key. Everything runs on-device using Apple's Vision
 and Core ML frameworks, so your face data and your Mac password never touch the internet. The UI is built into your Macbook's notch with fluid dynamic island like animations.
@@ -37,7 +44,7 @@ https://github.com/user-attachments/assets/77438826-80a9-4ab2-9fc3-42407a2d0adb
 - macOS 15 Sequoia or later
 - Apple Silicon or Intel Mac
 
-![Download for Mac](https://github.com/user-attachments/assets/cdb8af97-1ee2-4669-b7cb-dcfb56c9dd61)
+<a href="https://github.com/jonnyoo/glance/releases/latest/download/Glance.dmg" target="_self"><img width="200" src="https://github.com/user-attachments/assets/cdb8af97-1ee2-4669-b7cb-dcfb56c9dd61" alt="Download for Mac" /></a>
 
 Open the `.dmg` file and drag Glance to `/Applications`, then open it.
 
