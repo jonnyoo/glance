@@ -26,8 +26,10 @@ struct PasswordSettingsPage: View {
         case unlocked
     }
 
+    /// Unreadable data counts as locked even with no password blob (e.g. only the face store survived a migration):
+    /// "Set password" would fail on the missing session key, while the locked state's Turn on leads to Clear all data.
     private var pageState: PageState {
-        guard pocController.hasStoredPassword else { return .noPassword }
+        guard pocController.hasStoredPassword || pocController.hasUnreadableData else { return .noPassword }
         return isSessionUnlocked ? .unlocked : .locked
     }
 

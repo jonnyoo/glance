@@ -583,20 +583,43 @@ struct SettingsIntroView: View {
 
 /// The shared "Glance is off" screen every session-gated page shows while locked — the Places intro's layout, with a
 /// lock. "Turn on" still goes through Touch ID; the prompt itself says so.
+///
+/// If turning on failed because the session key is gone but its encrypted data isn't (a migrated or restored Mac),
+/// "Turn on" can never succeed — so the button becomes "Clear all data", opening the same confirmation as About's row.
 struct GlanceOffStateView: View {
     let isUnlocking: Bool
     var error: String? = nil
     let action: () -> Void
 
+    @State private var isConfirmingClear = false
+
+    /// Only checked after a failed attempt: `unlockSession` has then confirmed the key's absence with an authenticated
+    /// context, and it keeps a Keychain query out of every ordinary redraw.
+    private var isDataUnreadable: Bool {
+        error != nil && !isUnlocking && SecureCredentialManager.isSessionKeyMissing
+    }
+
     var body: some View {
-        SettingsIntroView(
-            icon: "lock.fill",
-            title: "Glance is off",
-            buttonTitle: isUnlocking ? "Authenticating…" : "Turn on",
-            isButtonEnabled: !isUnlocking,
-            caption: error,
-            action: action
-        )
+        if isDataUnreadable {
+            SettingsIntroView(
+                icon: "lock.trianglebadge.exclamationmark.fill",
+                title: "Glance can't read its data",
+                subtitle: "It was encrypted on another Mac, likely before a migration or Time Machine restore. "
+                    + "Clear all data to set Glance up again.",
+                buttonTitle: "Clear all data",
+                action: { withAnimation(SettingsMetrics.popupAnimation) { isConfirmingClear = true } }
+            )
+            .clearAllDataPopup(isPresented: $isConfirmingClear)
+        } else {
+            SettingsIntroView(
+                icon: "lock.fill",
+                title: "Glance is off",
+                buttonTitle: isUnlocking ? "Authenticating…" : "Turn on",
+                isButtonEnabled: !isUnlocking,
+                caption: error,
+                action: action
+            )
+        }
     }
 }
 

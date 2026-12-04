@@ -40,12 +40,7 @@ struct AboutSettingsPage: View {
                 }
             }
         }
-        .settingsPopup(isPresented: $isConfirmingClear) {
-            ClearAllDataPopup(
-                onCancel: { withAnimation(SettingsMetrics.popupAnimation) { isConfirmingClear = false } },
-                onConfirm: GlanceDataReset.clearAllDataAndRelaunch
-            )
-        }
+        .clearAllDataPopup(isPresented: $isConfirmingClear)
     }
 
     private var header: some View {
@@ -113,6 +108,19 @@ struct AboutSettingsPage: View {
 }
 
 // MARK: - Clear all data popup
+
+extension View {
+    /// The "Clear all data" confirmation, shared by About's row and the locked pages' recovery button
+    /// (`GlanceOffStateView`), so wiping everything always asks the same way.
+    func clearAllDataPopup(isPresented: Binding<Bool>) -> some View {
+        settingsPopup(isPresented: isPresented) {
+            ClearAllDataPopup(
+                onCancel: { withAnimation(SettingsMetrics.popupAnimation) { isPresented.wrappedValue = false } },
+                onConfirm: GlanceDataReset.clearAllDataAndRelaunch
+            )
+        }
+    }
+}
 
 /// The final ask after "Clear" has been held: what's about to go — one tile
 /// each, wearing the matching tab's icon — then Go back beside a red Clear.

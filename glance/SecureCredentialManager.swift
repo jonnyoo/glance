@@ -29,7 +29,7 @@ enum SecureCredentialError: LocalizedError {
         case .decryptionFailed:
             return "Decryption failed. The stored credential may be corrupted."
         case .sessionKeyUnavailable:
-            return "The session key is missing, but encrypted data still exists that only it could read. Nothing has been deleted. Remove the stored password on the Password tab to clear both and start fresh."
+            return "Glance's data was encrypted on another Mac (ex. before a migration or Time Machine restore) and can't be read here. Clear all data on the About page to set Glance up again."
         }
     }
 }
@@ -162,6 +162,14 @@ enum SecureCredentialManager {
     /// Checked without needing the key itself, so this stays answerable precisely when the key can't be read.
     nonisolated static var hasSessionEncryptedData: Bool {
         KeychainManager.exists(account: passwordBlobAccount) || SecureFaceStore.exists
+    }
+
+    /// Encrypted data exists but its session key doesn't — the state `unlockSession` refuses with `.sessionKeyUnavailable`.
+    /// Typical after Migration Assistant or a Time Machine restore: the key is `ThisDeviceOnly` and stays on the old Mac,
+    /// while the face store file (and possibly the password blob) comes across. Nothing can ever read that data again, so
+    /// the only way forward is clearing it. Attributes-only — never prompts.
+    nonisolated static var isSessionKeyMissing: Bool {
+        !KeychainManager.exists(account: sessionKeyAccount) && hasSessionEncryptedData
     }
 
     /// Clears the cached session key. Next save/read requires Touch ID again.

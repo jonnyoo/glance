@@ -16,6 +16,8 @@ final class POCController {
 
     var hasStoredPassword: Bool = SecureCredentialManager.hasStoredPassword()
     var isSessionUnlocked: Bool = SecureCredentialManager.isSessionUnlocked
+    /// Encrypted data left without its session key (see `SecureCredentialManager.isSessionKeyMissing`).
+    var hasUnreadableData: Bool = SecureCredentialManager.isSessionKeyMissing
     var sessionError: String? = nil
 
     /// Bound to the setup SecureField. Cleared immediately after a successful save.
@@ -34,6 +36,7 @@ final class POCController {
     func refreshCredentialStatus() {
         hasStoredPassword = SecureCredentialManager.hasStoredPassword()
         isSessionUnlocked = SecureCredentialManager.isSessionUnlocked
+        hasUnreadableData = SecureCredentialManager.isSessionKeyMissing
     }
 
     // MARK: - Session (Touch ID gate)
