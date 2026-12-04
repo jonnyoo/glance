@@ -32,6 +32,7 @@ struct AboutSettingsPage: View {
         VStack(alignment: .leading, spacing: SettingsMetrics.rowSpacing) {
             header
             updatesGroup
+            creditsSection
             SettingsGroup {
                 SettingsRowContent(title: "Clear all data") {
                     HoldToConfirmButton(title: "Clear") {
@@ -94,6 +95,27 @@ struct AboutSettingsPage: View {
         }
     }
 
+    private var creditsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SettingsSectionTitle(text: "Credits")
+            SettingsGroup {
+                ForEach(Array(Self.credits.enumerated()), id: \.element.name) { index, credit in
+                    if index > 0 { SettingsGroupDivider() }
+                    CreditRow(credit: credit)
+                }
+            }
+        }
+    }
+
+    private static let credits: [Credit] = [
+        Credit(name: "The Boring Notch", note: "For the notch window physics.", icon: "CreditBoringNotch",
+               url: URL(string: "https://github.com/TheBoredTeam/boring.notch")!),
+        Credit(name: "InsightFace", note: "The ArcFace model doing the recognition.", icon: "CreditInsightFace",
+               url: URL(string: "https://github.com/deepinsight/insightface")!),
+        Credit(name: "Alcove", note: "Big design inspiration.", icon: "CreditAlcove",
+               url: URL(string: "https://tryalcove.com")!),
+    ]
+
     private func handleIconTap() {
         let now = Date()
         if let lastTapDate, now.timeIntervalSince(lastTapDate) > tapResetInterval {
@@ -104,6 +126,57 @@ struct AboutSettingsPage: View {
         guard iconTapCount >= requiredTapCount else { return }
         iconTapCount = 0
         environment.isDebugSectionRevealed = true
+    }
+}
+
+// MARK: - Credits
+
+private struct Credit {
+    let name: String
+    let note: String
+    /// Asset-catalog image of the project's app icon or logo.
+    let icon: String
+    let url: URL
+}
+
+/// The whole row opens the project's page, with an outbound arrow marking it as a link.
+private struct CreditRow: View {
+    let credit: Credit
+
+    var body: some View {
+        Button {
+            NSWorkspace.shared.open(credit.url)
+        } label: {
+            // `SettingsRowContent`'s layout and metrics, with the project's icon leading.
+            HStack(spacing: 10) {
+                Image(credit.icon)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 30, height: 30)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(credit.name)
+                        .font(SettingsMetrics.rowFont)
+                        .foregroundStyle(SettingsMetrics.textPrimary)
+                    Text(credit.note)
+                        .font(.system(size: 11))
+                        .foregroundStyle(SettingsMetrics.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(SettingsMetrics.textSecondary)
+            }
+            .padding(.horizontal, SettingsMetrics.rowHorizontalInset)
+            .frame(minHeight: SettingsMetrics.rowHeight)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+            .scrollEdgeBlur()
+        }
+        .buttonStyle(.plain)
+        .help(credit.url.absoluteString)
     }
 }
 
