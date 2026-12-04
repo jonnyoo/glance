@@ -16,7 +16,8 @@ final class POCController {
 
     var hasStoredPassword: Bool = SecureCredentialManager.hasStoredPassword()
     var isSessionUnlocked: Bool = SecureCredentialManager.isSessionUnlocked
-    /// Encrypted data left without its session key (see `SecureCredentialManager.isSessionKeyMissing`).
+    /// Encrypted data left without its session key, as found by the last unlock attempt
+    /// (see `SecureCredentialManager.isSessionKeyMissing`).
     var hasUnreadableData: Bool = SecureCredentialManager.isSessionKeyMissing
     var sessionError: String? = nil
 
@@ -53,6 +54,8 @@ final class POCController {
             isSessionUnlocked = false
             sessionError = error.localizedDescription
         }
+        // Only an unlock attempt can learn this (see `SecureCredentialManager.isSessionKeyMissing`).
+        hasUnreadableData = SecureCredentialManager.isSessionKeyMissing
     }
 
     func lockSession() {

@@ -36,7 +36,8 @@ enum KeychainError: LocalizedError {
 enum KeychainManager {
     nonisolated static let service = "com.jonathan.glance"
 
-    /// Attributes-only existence check — never prompts, even for access-controlled items.
+    /// Attributes-only existence check. Only for items without access control: on a user-presence item (the session key)
+    /// even this lookup raises a Touch ID prompt, and a cancelled prompt reports `errSecItemNotFound`.
     nonisolated static func exists(account: String) -> Bool {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,

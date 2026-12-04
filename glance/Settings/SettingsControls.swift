@@ -593,8 +593,7 @@ struct GlanceOffStateView: View {
 
     @State private var isConfirmingClear = false
 
-    /// Only checked after a failed attempt: `unlockSession` has then confirmed the key's absence with an authenticated
-    /// context, and it keeps a Keychain query out of every ordinary redraw.
+    /// Recorded by the failed attempt itself — `unlockSession` confirmed the key's absence with an authenticated context.
     private var isDataUnreadable: Bool {
         error != nil && !isUnlocking && SecureCredentialManager.isSessionKeyMissing
     }

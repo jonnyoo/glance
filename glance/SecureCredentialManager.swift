@@ -142,6 +142,7 @@ enum SecureCredentialManager {
         // No key at all, but minting one is still destructive if data is already encrypted under a previous key (e.g. a
         // re-signed dev build) — refuse rather than silently render it unreadable forever.
         guard !hasSessionEncryptedData else {
+            setSessionKeyMissing(true)
             throw SecureCredentialError.sessionKeyUnavailable
         }
 
@@ -164,12 +165,24 @@ enum SecureCredentialManager {
         KeychainManager.exists(account: passwordBlobAccount) || SecureFaceStore.exists
     }
 
-    /// Encrypted data exists but its session key doesn't — the state `unlockSession` refuses with `.sessionKeyUnavailable`.
-    /// Typical after Migration Assistant or a Time Machine restore: the key is `ThisDeviceOnly` and stays on the old Mac,
-    /// while the face store file (and possibly the password blob) comes across. Nothing can ever read that data again, so
-    /// the only way forward is clearing it. Attributes-only — never prompts.
+    /// True once `unlockSession` has found encrypted data with no session key to read it — the state it refuses with
+    /// `.sessionKeyUnavailable`. Typical after Migration Assistant or a Time Machine restore: the key is `ThisDeviceOnly` and
+    /// stays on the old Mac, while the face store file (and possibly the password blob) comes across. Nothing can ever read
+    /// that data again, so the only way forward is clearing it.
+    ///
+    /// Recorded by the unlock rather than queried, deliberately: any lookup of the user-presence session key outside an
+    /// authenticated context — even an attributes-only existence check — raises its own Touch ID prompt. Only the unlock's
+    /// already-authenticated read can tell "missing" apart without one.
     nonisolated static var isSessionKeyMissing: Bool {
-        !KeychainManager.exists(account: sessionKeyAccount) && hasSessionEncryptedData
+        sessionLock.lock(); defer { sessionLock.unlock() }
+        return _sessionKeyMissing
+    }
+
+    nonisolated(unsafe) private static var _sessionKeyMissing = false
+
+    nonisolated private static func setSessionKeyMissing(_ missing: Bool) {
+        sessionLock.lock(); defer { sessionLock.unlock() }
+        _sessionKeyMissing = missing
     }
 
     /// Clears the cached session key. Next save/read requires Touch ID again.
@@ -200,6 +213,7 @@ enum SecureCredentialManager {
     nonisolated static func deletePassword() throws {
         try KeychainManager.delete(account: passwordBlobAccount)
         try KeychainManager.delete(account: sessionKeyAccount)
+        setSessionKeyMissing(false)
         setCachedKey(nil)
     }
 }
