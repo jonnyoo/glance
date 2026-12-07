@@ -9,15 +9,28 @@
 <h3 align="center">Face unlock for your Mac</h3>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-black.svg" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/macOS-15%2B-black.svg" alt="macOS 15+">
-  <img src="https://img.shields.io/badge/Swift-SwiftUI-black.svg" alt="Swift">
+  <a href="https://github.com/jonnyoo/glance/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/release/jonnyoo/glance.svg?size=sm&mode=dark"><img alt="Latest release" src="https://shieldcn.dev/github/release/jonnyoo/glance.svg?size=sm&mode=light"></picture></a>
+  <a href="https://github.com/jonnyoo/glance/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/downloads/jonnyoo/glance.svg?variant=secondary&size=sm&mode=dark"><img alt="Total downloads" src="https://shieldcn.dev/github/downloads/jonnyoo/glance.svg?variant=secondary&size=sm&mode=light"></picture></a>
+  <a href="https://github.com/jonnyoo/glance/stargazers"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/stars/jonnyoo/glance.svg?variant=secondary&size=sm&mode=dark"><img alt="GitHub stars" src="https://shieldcn.dev/github/stars/jonnyoo/glance.svg?variant=secondary&size=sm&mode=light"></picture></a>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/macOS-15%2B.svg?variant=secondary&logo=apple&size=sm&mode=dark"><img alt="macOS 15+" src="https://shieldcn.dev/badge/macOS-15%2B.svg?variant=secondary&logo=apple&size=sm&mode=light"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Swift-SwiftUI.svg?variant=secondary&logo=swift&size=sm&mode=dark"><img alt="Swift and SwiftUI" src="https://shieldcn.dev/badge/Swift-SwiftUI.svg?variant=secondary&logo=swift&size=sm&mode=light"></picture>
+  <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/license/jonnyoo/glance.svg?variant=ghost&size=sm&mode=dark"><img alt="MIT License" src="https://shieldcn.dev/github/license/jonnyoo/glance.svg?variant=ghost&size=sm&mode=light"></picture></a>
 </p>
 
-Glance brings the FaceID-like experience of your iPhone to a Mac near you. Unlock your Mac with a glance — no typing, no reaching for the TouchID key. Everything runs on-device using Apple's Vision
-and Core ML frameworks, so your face data and your Mac password never touch the internet. The UI is built into your Macbook's notch with fluid dynamic island like animations.
+<p align="center">
+  <a href="https://tryglance.app"><b>Website</b></a> ·
+  <a href="https://tryglance.app/download"><b>Download</b></a> ·
+  <a href="https://tryglance.app/faq"><b>FAQ</b></a> ·
+  <a href="https://tryglance.app/changelog"><b>Changelog</b></a>
+</p>
+
+**Glance is a free, open-source macOS app that unlocks your Mac with your face using your webcam, like Face ID on iPhone.** It runs entirely on-device and needs macOS 15+ on an Apple Silicon or Intel Mac.
+
+Unlock your Mac with a glance — no typing, no reaching for the Touch ID key. Face recognition uses Apple's Vision and Core ML frameworks, so your face data and your Mac password never touch the internet. The UI lives in your MacBook's notch, with fluid Dynamic Island–style animations.
 
 https://github.com/user-attachments/assets/e12a840d-4e03-4295-8bb9-c85986caa1b5
+
+<p align="center"><i>Demo: Glance unlocks a MacBook from the lock screen using face recognition, with the scan animation playing in the notch.</i></p>
 
 ---
 
@@ -25,9 +38,9 @@ https://github.com/user-attachments/assets/e12a840d-4e03-4295-8bb9-c85986caa1b5
 >
 > ## Read before downloading
 >
-> ## Glance is not as secure as Apple's FaceID or TouchID
+> ## Glance is not as secure as Apple's Face ID or Touch ID
 >
-> MacBooks don't come equipped with the depth sensors that make iPhone FaceID trustworthy and secure. An
+> MacBooks don't come equipped with the depth sensors that make iPhone Face ID trustworthy and secure. An
 > iPhone builds a 3D map of your face; a MacBook webcam sees a flat 2D image. That means:
 >
 > - Glance defeats, with reasonable confidence, a printed photo and a photo on a phone screen (heavy liveness detection must be turned on)
@@ -62,9 +75,7 @@ Open the `.dmg` file and drag Glance to `/Applications`, then open it.
 1. Launch the app and follow the onboarding to enroll your face. Glance guides you through capturing your face, turning your head in nine directions. Each frame becomes a 512-number *embedding* — a mathematical fingerprint — and the image is thrown away.
 2. Enter your Mac password once, encrypted behind Touch ID.
 3. When your Mac locks or wakes from sleep, the animation appears in the notch and starts searching for a face.
-4. If it's you — and the liveness checks agree you're a real person — Glance types the
-
-   password and you're in.
+4. If it's you — and the liveness checks agree you're a real person — Glance types the password and you're in.
 
 ## Features
 
@@ -79,8 +90,8 @@ Open the `.dmg` file and drag Glance to `/Applications`, then open it.
 | **Auto-locking sessions** | The Touch ID session re-locks itself after an idle period you choose, so an unattended Mac doesn't stay authorized forever. |
 | **Trackpad haptics** | Hovering over the notch will trigger haptics |
 | **Edge light** | Lights up the edges of your screen when it's too dark for the camera to see your face. |
-| **Notchless Mac support** | Macs without a notch will be replaced with a pill-shape, dynamic island style design. |
-| **Your data, your call** | Edit or delete your enrolment or stored password at any time, or clear all Glance data at once. The encrypted files are removed immediately. |
+| **Notchless Mac support** | On Macs without a notch, Glance shows a pill-shaped, Dynamic Island–style design instead. |
+| **Your data, your call** | Edit or delete your enrollment or stored password at any time, or clear all Glance data at once. The encrypted files are removed immediately. |
 
 ---
 
@@ -126,7 +137,7 @@ face. Either one fails the scan outright and overrides anything else.
 across head turns, blinks. Any one is enough, and their absence is never a failure, since a
 live person can sit still and not blink.
 
-Light detection only include deny cues. Heavy detection includes both deny and confirm cues.
+Light detection only includes deny cues. Heavy detection includes both deny and confirm cues.
 
 ### Face Lab
 
@@ -134,6 +145,27 @@ Face Lab is a hidden debug console to test face recognition and liveness detecti
 
 **To open it:** Settings → About, then click the app icon 5 times. A
 debug section should appear in the sidebar.
+
+---
+
+## FAQ
+
+**Can I unlock my Mac with my face?**
+Yes. Glance uses your Mac's built-in or external webcam to recognize your face at the lock screen and unlock it, similar to Face ID on iPhone. Macs don't support Face ID natively.
+
+**Is Glance free?**
+Yes. Glance is free and open source under the MIT License.
+
+**Does Glance work on Intel Macs and Macs without a notch?**
+Yes. It runs on Apple Silicon and Intel Macs with macOS 15 Sequoia or later. On Macs without a notch, the UI appears as a Dynamic Island–style pill.
+
+**Is Glance as secure as Face ID?**
+No. Mac webcams can't capture depth, so Glance can't match Face ID's security. It blocks printed photos and photos on a phone screen with reasonable confidence, but not reliably a video of you. Treat it as a convenience feature.
+
+**Does Glance upload my face or password?**
+No. Face recognition runs on-device with Vision and Core ML. Camera images are never stored, face embeddings are encrypted with AES-GCM, and your password is encrypted with a key kept in the macOS Keychain behind Touch ID.
+
+More answers at [tryglance.app/faq](https://tryglance.app/faq).
 
 ---
 
