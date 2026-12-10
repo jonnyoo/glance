@@ -21,13 +21,13 @@ enum SecureCredentialError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .emptyPassword:
-            return "Password cannot be empty."
+            return String(localized: "Password cannot be empty.")
         case .sessionLocked:
-            return "Session is locked. Authenticate with Touch ID before storing or using the password."
+            return String(localized: "Session is locked. Authenticate with Touch ID before storing or using the password.")
         case .encryptionFailed:
-            return "Encryption failed."
+            return String(localized: "Encryption failed.")
         case .decryptionFailed:
-            return "Decryption failed. The stored credential may be corrupted."
+            return String(localized: "Decryption failed. The stored credential may be corrupted.")
         case .sessionKeyUnavailable:
             return "Glance's data was encrypted on another Mac (ex. before a migration or Time Machine restore) and can't be read here. Clear all data on the About page to set Glance up again."
         }

@@ -56,7 +56,7 @@ struct SessionLockButton: View {
     }
 
     private var label: String {
-        if pocController.isSessionUnlocked { return "Glance on" }
+        if pocController.isSessionUnlocked { return String(localized: "Glance on") }
         return isUnlocking ? "Authenticating…" : "Glance off"
     }
 

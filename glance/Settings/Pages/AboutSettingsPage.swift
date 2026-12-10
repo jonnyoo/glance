@@ -34,8 +34,8 @@ struct AboutSettingsPage: View {
             updatesGroup
             creditsSection
             SettingsGroup {
-                SettingsRowContent(title: "Clear all data") {
-                    HoldToConfirmButton(title: "Clear") {
+                SettingsRowContent(title: String(localized: "Clear all data")) {
+                    HoldToConfirmButton(title: String(localized: "Clear")) {
                         withAnimation(SettingsMetrics.popupAnimation) { isConfirmingClear = true }
                     }
                 }
@@ -69,8 +69,8 @@ struct AboutSettingsPage: View {
     private var updatesGroup: some View {
         SettingsGroup {
             SettingsActionRowContent(
-                title: "Check for Updates",
-                buttonTitle: "Check",
+                title: String(localized: "Check for Updates"),
+                buttonTitle: String(localized: "Check"),
                 isEnabled: updater.canCheckForUpdates
             ) {
                 updater.checkForUpdates()
@@ -78,15 +78,15 @@ struct AboutSettingsPage: View {
 
             SettingsGroupDivider()
 
-            SettingsRowContent(title: "Automatically check for updates") {
+            SettingsRowContent(title: String(localized: "Automatically check for updates")) {
                 GlanceToggle(isOn: $updater.automaticallyChecksForUpdates)
             }
 
             SettingsGroupDivider()
 
             SettingsActionRowContent(
-                title: "Send Feedback",
-                buttonTitle: "Send"
+                title: String(localized: "Send Feedback"),
+                buttonTitle: String(localized: "Send")
             ) {
                 if let url = URL(string: "https://tryglance.app/feedback") {
                     NSWorkspace.shared.open(url)
@@ -97,7 +97,7 @@ struct AboutSettingsPage: View {
 
     private var creditsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SettingsSectionTitle(text: "Credits")
+            SettingsSectionTitle(text: String(localized: "Credits"))
             SettingsGroup {
                 ForEach(Array(Self.credits.enumerated()), id: \.element.name) { index, credit in
                     if index > 0 { SettingsGroupDivider() }
@@ -220,9 +220,9 @@ private struct ClearAllDataPopup: View {
             .padding(.top, 6)
 
             HStack(spacing: 8) {
-                ClearedDataTile(icon: SettingsTab.yourFace.icon, title: "Face data")
-                ClearedDataTile(icon: SettingsTab.password.icon, title: "Password")
-                ClearedDataTile(icon: SettingsTab.general.icon, title: "Settings")
+                ClearedDataTile(icon: SettingsTab.yourFace.icon, title: String(localized: "Face data"))
+                ClearedDataTile(icon: SettingsTab.password.icon, title: String(localized: "Password"))
+                ClearedDataTile(icon: SettingsTab.general.icon, title: String(localized: "Settings"))
             }
             // Keeps the tiles one shared height whatever their labels.
             .fixedSize(horizontal: false, vertical: true)

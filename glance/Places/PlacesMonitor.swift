@@ -42,9 +42,9 @@ enum PlacesError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noPermission:
-            return "Glance needs Location access to add a location."
+            return String(localized: "Glance needs Location access to add a location.")
         case .noFix:
-            return "Couldn't find this Mac's location. Make sure Wi-Fi is on and try again."
+            return String(localized: "Couldn't find this Mac's location. Make sure Wi-Fi is on and try again.")
         case .inaccurate(let meters):
             return "This Mac's location is only accurate to about \(meters) m right now. Choose a larger radius or try again."
         }

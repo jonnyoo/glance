@@ -11,6 +11,7 @@
 //  Shown on the lock screen the same way the notch overlay is: SkyLight delegation while actually locked (see NotchSkyLight).
 //
 
+import Foundation
 import AppKit
 import QuartzCore
 import os
@@ -267,9 +268,9 @@ enum EdgeLightSensitivity: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .onlyVeryDark: return "Very dark"
-        case .standard: return "Default"
-        case .dimRooms: return "Dim"
+        case .onlyVeryDark: return String(localized: "Very dark")
+        case .standard: return String(localized: "Default")
+        case .dimRooms: return String(localized: "Dim")
         }
     }
 
