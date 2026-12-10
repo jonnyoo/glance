@@ -42,7 +42,7 @@ final class FaceUnlockCoordinator {
     /// frames before giving the failure animation.
     private let wrongFaceGraceDuration: Duration = .seconds(2)
 
-    private(set) var statusMessage = "Idle"
+    private(set) var statusMessage = String(localized: "Idle")
     private(set) var lastOutcome: String?
 
     private var hasArmedForCurrentLock = false
@@ -142,18 +142,18 @@ final class FaceUnlockCoordinator {
         guard NotchGeometry.preferredScreen() != nil else { return }
 
         guard SecureCredentialManager.isSessionUnlocked else {
-            statusMessage = "Face unlock is on, but the session is locked — authenticate once from Password settings first."
+            statusMessage = String(localized: "Face unlock is on, but the session is locked — authenticate once from Password settings first.")
             return
         }
         guard SecureCredentialManager.hasStoredPassword() else {
-            statusMessage = "Face unlock is on, but no password is stored yet."
+            statusMessage = String(localized: "Face unlock is on, but no password is stored yet.")
             return
         }
 
         // Places has Glance paused here: no camera, no scan — at most the notice. A trusted result arriving later in this
         // lock still arms for real (see `observePlacesGate`).
         guard placesMonitor.allowsUnlock else {
-            statusMessage = "Paused — not at a trusted place."
+            statusMessage = String(localized: "Paused — not at a trusted place.")
             guard GlanceSettings.shared.placesShowsLockScreenNotice else { return }
             hasArmedForCurrentLock = true
             isShowingPlacesNotice = true
@@ -318,7 +318,7 @@ final class FaceUnlockCoordinator {
         if showsUI {
             NotchOverlayController.shared.beginScanning()
         }
-        statusMessage = "Looking for your face…"
+        statusMessage = String(localized: "Looking for your face…")
 
         let outcome = await observeScanWindow(
             generation: generation,
@@ -339,28 +339,28 @@ final class FaceUnlockCoordinator {
                 NotchOverlayController.shared.finish(success: true)
             }
         case .consistentlyWrongFace:
-            statusMessage = "Face not recognized."
+            statusMessage = String(localized: "Face not recognized.")
             if showsUI {
                 NotchOverlayController.shared.finish(success: false)
-                statusMessage = "Face not recognized — hover the notch to try again."
+                statusMessage = String(localized: "Face not recognized — hover the notch to try again.")
                 scheduleAutoRetryIfEnabled(after: NotchOverlayController.shared.failureHoldDuration)
             } else {
                 scheduleAutoRetryIfEnabled(after: headlessRetryDelay)
             }
         case .spoofSuspected:
-            statusMessage = "Couldn't confirm a live face."
+            statusMessage = String(localized: "Couldn't confirm a live face.")
             if showsUI {
                 NotchOverlayController.shared.finish(success: false)
-                statusMessage = "Couldn't confirm a live face — hover the notch to try again."
+                statusMessage = String(localized: "Couldn't confirm a live face — hover the notch to try again.")
                 scheduleAutoRetryIfEnabled(after: NotchOverlayController.shared.failureHoldDuration)
             } else {
                 scheduleAutoRetryIfEnabled(after: headlessRetryDelay)
             }
         case .noResolution:
-            statusMessage = "No face detected."
+            statusMessage = String(localized: "No face detected.")
             if showsUI {
                 // No explicit collapse call: NotchOverlayController's own scanning timeout fires on the same mark and collapses itself.
-                statusMessage = "No face detected — hover the notch to try again."
+                statusMessage = String(localized: "No face detected — hover the notch to try again.")
                 scheduleAutoRetryIfEnabled(after: NotchOverlayController.shared.collapseAnimationDuration)
             } else {
                 scheduleAutoRetryIfEnabled(after: headlessRetryDelay)
@@ -493,11 +493,11 @@ final class FaceUnlockCoordinator {
                 guard !Task.isCancelled, generation == scanGeneration else { return .noResolution }
                 // The gate can close mid-scan (left the trusted network); never type the password after that.
                 guard placesMonitor.allowsUnlock else { return .noResolution }
-                statusMessage = "Recognized — unlocking…"
+                statusMessage = String(localized: "Recognized — unlocking…")
                 let livenessNote = livenessEnabled
-                    ? (confirmingCue.map { "live via \($0.title)" } ?? "liveness clear")
-                    : "liveness off"
-                lastOutcome = "Matched \(readyMatch.identity.name) at \(String(format: "%.3f", readyMatch.centroidSimilarity)), \(livenessNote)."
+                    ? (confirmingCue.map { String(localized: "live via \($0.title)") } ?? String(localized: "liveness clear"))
+                    : String(localized: "liveness off")
+                lastOutcome = String(localized: "Matched \(readyMatch.identity.name) at \(String(format: "%.3f", readyMatch.centroidSimilarity)), \(livenessNote).")
                 // Stop before typing
                 suppressSpaceMonitorUntilUnlocked = true
                 spaceKeyMonitor.stop()

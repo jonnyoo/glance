@@ -67,8 +67,8 @@ struct PasswordSettingsPage: View {
     private var noPasswordState: some View {
         SettingsEmptyStateView(
             icon: "lock.fill",
-            message: "Set up a password",
-            buttonTitle: "Set password",
+            message: String(localized: "Set up a password"),
+            buttonTitle: String(localized: "Set password"),
             caption: statusMessage,
             action: { OnboardingController.startPasswordOnly() }
         )
@@ -85,7 +85,7 @@ struct PasswordSettingsPage: View {
     private var unlockedState: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.rowSpacing) {
             SettingsGroup {
-                SettingsRowContent(title: "Password encrypted") {
+                SettingsRowContent(title: String(localized: "Password encrypted")) {
                     Image(systemName: "lock.fill")
                         .font(.system(size: 12))
                         .foregroundStyle(SettingsMetrics.textSecondary)
@@ -94,7 +94,7 @@ struct PasswordSettingsPage: View {
                 SettingsGroupDivider()
 
                 SettingsSteppedSliderRowContent(
-                    title: "Turn off when idle",
+                    title: String(localized: "Turn off when idle"),
                     valueLabel: settings.autoLockInterval.title,
                     index: Binding(
                         get: { settings.autoLockInterval.sliderIndex },
@@ -105,16 +105,16 @@ struct PasswordSettingsPage: View {
 
                 SettingsGroupDivider()
 
-                SettingsRowContent(title: "Change password") {
-                    SettingsPrimaryButton(title: "Change", compact: true) {
+                SettingsRowContent(title: String(localized: "Change password")) {
+                    SettingsPrimaryButton(title: String(localized: "Change"), compact: true) {
                         OnboardingController.startPasswordOnly()
                     }
                 }
 
                 SettingsGroupDivider()
 
-                SettingsRowContent(title: "Remove password") {
-                    HoldToConfirmButton(title: "Remove", action: removePassword)
+                SettingsRowContent(title: String(localized: "Remove password")) {
+                    HoldToConfirmButton(title: String(localized: "Remove"), action: removePassword)
                 }
             }
 
@@ -147,7 +147,7 @@ struct PasswordSettingsPage: View {
             FaceEnrollmentStore.shared.deleteAll()
             try SecureCredentialManager.deletePassword()
             pocController.refreshCredentialStatus()
-            statusMessage = "Password and face enrollment removed."
+            statusMessage = String(localized: "Password and face enrollment removed.")
         } catch {
             statusMessage = "Couldn't remove: \(error.localizedDescription)"
         }

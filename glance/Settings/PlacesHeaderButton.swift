@@ -59,9 +59,9 @@ struct PlacesHeaderButton: View {
         switch placesMonitor.gate {
         case .trusted(.network(let ssid)): return ssid
         case .trusted(.location(let name)): return name
-        case .pending: return "Checking…"
-        case .untrusted: return "Not trusted"
-        case .noPermission: return "Location off"
+        case .pending: return String(localized: "Checking…")
+        case .untrusted: return String(localized: "Not trusted")
+        case .noPermission: return String(localized: "Location off")
         case .notRequired: return ""
         }
     }

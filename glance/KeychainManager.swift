@@ -19,13 +19,13 @@ enum KeychainError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .itemNotFound:
-            return "Keychain item not found."
+            return String(localized: "Keychain item not found.")
         case .unexpectedData:
-            return "Keychain item had an unexpected format."
+            return String(localized: "Keychain item had an unexpected format.")
         case .accessControlFailed(let msg):
             return "Couldn't create Keychain access control: \(msg)"
         case .authenticationFailed:
-            return "Authentication was cancelled or failed."
+            return String(localized: "Authentication was cancelled or failed.")
         case .osStatus(let status):
             let message = SecCopyErrorMessageString(status, nil) as String? ?? "OSStatus \(status)"
             return "Keychain error: \(message)"
@@ -115,6 +115,26 @@ enum KeychainManager {
 
         let status = SecItemAdd(addQuery as CFDictionary, nil)
         if status == errSecSuccess { return }
+        // Local and ad-hoc builds can't anchor an ACL-gated item: without a
+        // provisioning profile AMFI denies `keychain-access-groups`, and
+        // `SecItemAdd` reports `errSecMissingEntitlement` (-34018). Fall back
+        // to an accessibility-only item — the app's own `LAContext` gate still
+        // runs before anything reaches the key.
+        if accessControl != nil, status == errSecMissingEntitlement {
+            addQuery.removeValue(forKey: kSecAttrAccessControl as String)
+            addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            let retryStatus = SecItemAdd(addQuery as CFDictionary, nil)
+            if retryStatus == errSecSuccess { return }
+            if retryStatus == errSecDuplicateItem {
+                let retryUpdate = SecItemUpdate(
+                    itemQuery as CFDictionary,
+                    [kSecValueData as String: data] as CFDictionary
+                )
+                guard retryUpdate == errSecSuccess else { throw KeychainError.osStatus(retryUpdate) }
+                return
+            }
+            throw KeychainError.osStatus(retryStatus)
+        }
         // Another save may have added the item after our update reported
         // not-found. Complete that competing replacement with an update instead
         // of surfacing an avoidable “item already exists” error.
