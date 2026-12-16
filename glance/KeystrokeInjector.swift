@@ -11,6 +11,7 @@ import CoreGraphics
 
 enum KeystrokeError: LocalizedError {
     case accessibilityNotGranted
+    case authorizationExpired
     case eventCreationFailed
     /// The lock screen went away mid-injection, so the remaining keystrokes would have landed in a desktop app instead.
     case lockScreenDismissed
@@ -21,6 +22,8 @@ enum KeystrokeError: LocalizedError {
         switch self {
         case .accessibilityNotGranted:
             return "Accessibility permission required. Open System Settings → Privacy & Security → Accessibility and enable glance."
+        case .authorizationExpired:
+            return "Unlock authorization expired."
         case .eventCreationFailed:
             return "Couldn't create CGEvent for keystroke."
         case .lockScreenDismissed:
@@ -32,6 +35,12 @@ enum KeystrokeError: LocalizedError {
 }
 
 enum KeystrokeInjector {
+    // Keep the clear-field commands at their existing pace. Use a shorter
+    // yield between Unicode event transitions; authorization still runs
+    // immediately before each key-down, never once for a batched password.
+    private static let characterPause: Duration = .milliseconds(4)
+    private static let controlPause: Duration = .milliseconds(12)
+
     /// Returns true if the app has Accessibility permission (no prompt).
     nonisolated static func isAccessibilityTrusted() -> Bool {
         return AXIsProcessTrusted()
@@ -46,38 +55,55 @@ enum KeystrokeInjector {
     }
 
     /// Types the UTF-8 bytes into the lock screen's password field, then presses Return. Takes `Data` rather than `String` so
-    /// the caller can hold the plaintext as a zero-able buffer; the brief internal `String` decode is scoped to this call. Blocking.
+    /// the caller can hold the plaintext as a zero-able buffer; the brief internal `String` decode is scoped to this call.
     ///
     /// Events go straight to loginwindow (`postToPid`), not the HID tap. A HID-tap event goes to whatever has focus when it's
     /// *delivered*, and on a Touch ID unlock loginwindow hands focus to the previous app ~12 ms after `screenIsUnlocked`
     /// (measured from loginwindow's own logs), so no amount of checking could close that race. Sent to loginwindow, a key
     /// that arrives after the lock screen is gone has nowhere to land but a process with no text field.
     ///
-    /// `canContinue` is still asked before every key-down, so a dismissed lock screen stops the typing early; once it says no
-    /// this throws `.lockScreenDismissed` after releasing anything already pressed, so no key or ⌘ is left held down.
-    nonisolated static func typeAndReturn(_ passwordBytes: Data, canContinue: () -> Bool) throws {
-        guard isAccessibilityTrusted() else {
-            throw KeystrokeError.accessibilityNotGranted
-        }
-        guard let loginWindowPID = loginWindowProcessID() else {
+    /// `canContinue` (is the lock screen still up?) and `stillAuthorized` (is this unlock still allowed?) are both asked before
+    /// every key-down, the Return included, and anything already pressed is released before this throws.
+    /// `postEvent` replaces the destination, for tests only.
+    @MainActor static func typeAndReturn(_ passwordBytes: Data, canContinue: @MainActor () -> Bool = { true },
+                                        stillAuthorized: @MainActor () -> Bool = { true },
+                                        accessibilityCheck: () -> Bool = { KeystrokeInjector.isAccessibilityTrusted() },
+                                        postEvent: ((CGEvent) -> Void)? = nil) async throws {
+        guard accessibilityCheck() else { throw KeystrokeError.accessibilityNotGranted }
+        let post: (CGEvent) -> Void
+        if let postEvent {
+            post = postEvent
+        } else {
             // Fail closed: falling back to the HID tap would reopen the leak this exists to prevent.
-            throw KeystrokeError.loginWindowNotFound
+            guard let pid = loginWindowProcessID() else { throw KeystrokeError.loginWindowNotFound }
+            post = { $0.postToPid(pid) }
         }
-        guard let text = String(data: passwordBytes, encoding: .utf8) else {
-            throw KeystrokeError.eventCreationFailed
+        guard let text = String(data: passwordBytes, encoding: .utf8) else { throw KeystrokeError.eventCreationFailed }
+        func authorize() throws {
+            guard canContinue() else { throw KeystrokeError.lockScreenDismissed }
+            guard stillAuthorized() else { throw KeystrokeError.authorizationExpired }
         }
-        // `Target` only lives for this call, so the closure never actually escapes.
-        try withoutActuallyEscaping(canContinue) { canContinue in
-            let target = Target(
-                source: CGEventSource(stateID: .hidSystemState),
-                pid: loginWindowPID,
-                canContinue: canContinue
-            )
-            try clearFocusedField(target)
-            try postUnicodeText(text, target)
-            // Re-checked on its own inside `postReturn`: a leaked Return is the worst case (sends messages, submits forms).
-            try postReturn(target)
+        let source = CGEventSource(stateID: .hidSystemState)
+        // ⌘→ then ⌘⌫ wipes anything already typed into the field (e.g. a stray keypress) so it isn't prepended to the
+        // password. Both are positional keys, so this works on every keyboard layout — unlike ⌘A, whose "A" moves.
+        try await postKey(0x7C, flags: .maskCommand, source: source, authorize: authorize, post: post)
+        try await postKey(0x33, flags: .maskCommand, source: source, authorize: authorize, post: post)
+        for char in text {
+            try authorize()
+            let utf16 = Array(String(char).utf16)
+            guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
+                  let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false) else {
+                throw KeystrokeError.eventCreationFailed
+            }
+            utf16.withUnsafeBufferPointer { buffer in
+                if let base = buffer.baseAddress {
+                    down.keyboardSetUnicodeString(stringLength: buffer.count, unicodeString: base)
+                    up.keyboardSetUnicodeString(stringLength: buffer.count, unicodeString: base)
+                }
+            }
+            try await postPair(down: down, up: up, pause: characterPause, authorize: authorize, post: post)
         }
+        try await postKey(0x24, source: source, finishesSubmission: true, authorize: authorize, post: post)
     }
 
     /// This login session's loginwindow, which owns the lock screen UI. `runningApplications` only lists the current GUI
@@ -86,113 +112,51 @@ enum KeystrokeInjector {
         NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.loginwindow").first?.processIdentifier
     }
 
-    /// Where every event goes, plus the per-key "is the lock screen still up?" check.
-    private struct Target {
-        let source: CGEventSource?
-        let pid: pid_t
-        let canContinue: () -> Bool
-
-        func post(_ event: CGEvent) {
-            event.postToPid(pid)
+    @MainActor private static func postPair(down: CGEvent, up: CGEvent, pause: Duration,
+                                           finishesSubmission: Bool = false, authorize: () throws -> Void, post: (CGEvent) -> Void) async throws {
+        try Task.checkCancellation()
+        try authorize()
+        post(down)
+        // Always release a posted key even if cancellation interrupts the delay.
+        var released = false
+        defer { if !released { post(up) } }
+        do { try await Task.sleep(for: pause) }
+        catch {
+            // Return was already posted with fresh authorization. An unlock
+            // notification can cancel the scan during this yield; release
+            // the key and report submission, not a misleading interruption.
+            // This reports event submission, not macOS accepting a password.
+            if finishesSubmission { return }
+            throw error
         }
+        post(up)
+        released = true
+        if !finishesSubmission { try await Task.sleep(for: pause) }
+    }
 
-        func requireLocked() throws {
-            guard canContinue() else { throw KeystrokeError.lockScreenDismissed }
-        }
-
-        func keyPair(_ keyCode: CGKeyCode) throws -> (down: CGEvent, up: CGEvent) {
-            guard let down = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
-                  let up = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false) else {
+    @MainActor private static func postKey(_ key: CGKeyCode, flags: CGEventFlags = [], source: CGEventSource?,
+                                          finishesSubmission: Bool = false, authorize: () throws -> Void, post: (CGEvent) -> Void) async throws {
+        try Task.checkCancellation()
+        try authorize()
+        var commandUp: CGEvent?
+        if flags.contains(.maskCommand) {
+            guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0x37, keyDown: true),
+                  let up = CGEvent(keyboardEventSource: source, virtualKey: 0x37, keyDown: false) else {
                 throw KeystrokeError.eventCreationFailed
             }
-            return (down, up)
+            down.flags = .maskCommand
+            up.flags = []
+            commandUp = up
+            post(down)
         }
-
-        /// A key-down is always followed by its key-up — never abort between the two.
-        func postDownUp(_ pair: (down: CGEvent, up: CGEvent), interval: TimeInterval = 0.012) {
-            post(pair.down)
-            Thread.sleep(forTimeInterval: interval)
-            post(pair.up)
-            Thread.sleep(forTimeInterval: interval)
+        defer { if let commandUp { post(commandUp) } }
+        try Task.checkCancellation()
+        guard let down = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false) else {
+            throw KeystrokeError.eventCreationFailed
         }
-    }
-
-    /// Wipes anything already typed into the focused field (e.g. a stray keypress
-    /// on the lock screen) so it isn't prepended to the password: ⌘→ to the end,
-    /// then ⌘⌫ to delete back to the start. Both are positional keys, so this
-    /// behaves the same on every keyboard layout — unlike ⌘A, whose "A" moves.
-    private nonisolated static func clearFocusedField(_ target: Target) throws {
-        let rightArrow: CGKeyCode = 0x7C
-        let delete: CGKeyCode = 0x33
-        try postCommandKey(rightArrow, target)
-        try postCommandKey(delete, target)
-    }
-
-    /// Posts a virtual key wrapped in a real ⌘ down/up — some text fields ignore a bare flag without it.
-    /// Checks the lock before each key-down; a ⌘ already down is always released.
-    private nonisolated static func postCommandKey(_ keyCode: CGKeyCode, _ target: Target) throws {
-        let key = try target.keyPair(keyCode)
-        key.down.flags = .maskCommand
-        key.up.flags = .maskCommand
-        let command = try target.keyPair(0x37)
-        command.down.flags = .maskCommand
-        command.up.flags = []
-
-        try target.requireLocked()
-        target.post(command.down)
-        Thread.sleep(forTimeInterval: 0.012)
-        // Released on every exit, including an abort below, so ⌘ is never left held.
-        defer {
-            target.post(command.up)
-            Thread.sleep(forTimeInterval: 0.012)
-        }
-        try target.requireLocked()
-        target.postDownUp(key)
-    }
-
-    /// Quartz reliably delivers only a small Unicode payload per keyboard event.
-    /// Batching at this conservative limit avoids the undocumented truncation seen
-    /// with longer payloads, while replacing one down/up pair per character with
-    /// one pair per batch.
-    nonisolated private static let maximumUnicodeBatchLength = 20
-    nonisolated private static let unicodeEventInterval: TimeInterval = 0.004
-
-    /// Posts the password in small UTF-16 batches. Splitting occurs only between
-    /// surrogate pairs, so non-BMP password characters are never corrupted.
-    private nonisolated static func postUnicodeText(_ text: String, _ target: Target) throws {
-        let utf16 = Array(text.utf16)
-        try utf16.withUnsafeBufferPointer { buffer in
-            guard let base = buffer.baseAddress else { return }
-            var start = 0
-
-            while start < buffer.count {
-                var end = min(start + maximumUnicodeBatchLength, buffer.count)
-                // Do not split a high/low-surrogate pair across separate key events.
-                if end < buffer.count,
-                   (0xD800...0xDBFF).contains(buffer[end - 1]) {
-                    end -= 1
-                }
-                try postUnicode(base.advanced(by: start), length: end - start, target)
-                start = end
-            }
-        }
-    }
-
-    /// Unicode injection bypasses keyboard-layout issues. The password is placed
-    /// on a key-down event as a text batch; the matching key-up maintains normal
-    /// secure-field event semantics.
-    private nonisolated static func postUnicode(_ unicode: UnsafePointer<UInt16>, length: Int, _ target: Target) throws {
-        let key = try target.keyPair(0)
-        key.down.keyboardSetUnicodeString(stringLength: length, unicodeString: unicode)
-        key.up.keyboardSetUnicodeString(stringLength: length, unicodeString: unicode)
-        try target.requireLocked()
-        target.postDownUp(key, interval: unicodeEventInterval)
-    }
-
-    /// Physical Return key (virtual key 0x24).
-    private nonisolated static func postReturn(_ target: Target) throws {
-        let key = try target.keyPair(0x24)
-        try target.requireLocked()
-        target.postDownUp(key)
+        down.flags = flags; up.flags = flags
+        try await postPair(down: down, up: up, pause: controlPause, finishesSubmission: finishesSubmission,
+                           authorize: authorize, post: post)
     }
 }

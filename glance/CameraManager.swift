@@ -4,9 +4,10 @@
 //
 //  Owns the AVCaptureSession and publishes the newest camera frame as a CGImage. Runs entirely on-device.
 //
-//  Also keeps the session alive across sleep, runtime errors and device reconnects. After a deep sleep (mostly on Intel
-//  Macs, where the FaceTime camera is a USB device that re-enumerates) the old `AVCaptureDeviceInput` is dead but keeps
-//  the same `uniqueID`, and the session can still report `isRunning` while delivering nothing. See `recover(reason:)`.
+//  Every start builds a fresh session. After a deep sleep (mostly on Intel Macs, where the FaceTime camera is a USB device
+//  that re-enumerates) or a USB infrared capture, the old `AVCaptureDeviceInput` is dead but keeps the same `uniqueID`, and
+//  a session can still report `isRunning` while delivering nothing. A running camera is also rebuilt after sleep, runtime
+//  errors, stalls and reconnects. See `recover(reason:)`.
 //
 
 @preconcurrency import AVFoundation
@@ -21,12 +22,18 @@ enum CameraPermission {
     case denied
 }
 
-/// `source` is a `CIImage` — a lazy recipe, not rendered pixels — so holding onto it costs nothing until `renderCrop` uses it.
+/// `source` is a `CIImage` — a lazy recipe, not rendered pixels — so holding onto it costs nothing until a crop is rendered.
 struct CameraFrame {
     let id: UInt64
+    let capturedAt: ContinuousClock.Instant
     let image: CGImage
     let source: CIImage
     let sourceSize: CGSize
+
+    /// Which capture session produced this frame. A change mid-scan means the camera was restarted, so whatever was seen
+    /// before it isn't continuous with what comes after.
+    var sessionID: UInt64 { id >> Self.sessionIDShift }
+    nonisolated fileprivate static let sessionIDShift: UInt64 = 32
 }
 
 /// A native-resolution crop plus the region of the working frame (`CameraFrame.image`, top-left origin) it covers,
@@ -58,37 +65,43 @@ final class CameraManager: NSObject {
     private(set) var currentFrame: CameraFrame?
     private(set) var errorMessage: String?
 
-    /// Exposed read-only so `CameraPreviewView` can attach a preview layer to the same session.
-    let session = AVCaptureSession()
-    private let videoOutput = AVCaptureVideoDataOutput()
+    /// Exposed read-only so `CameraPreviewView` can attach a preview layer to the same session. Replaced on every start and
+    /// recovery, so the preview has to follow it.
+    private(set) var session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "com.jonathan.glance.camera.session")
 
-    /// Handed to the delegate outside the actor; only ever touched via `Task { @MainActor ... }`.
-    private let framePublisher = FramePublisher()
-
-    /// `nonisolated` so the device swap running on `sessionQueue` can log too.
+    /// `nonisolated` so work running on `sessionQueue` can log too.
     private nonisolated static let log = Logger(subsystem: "com.jonathan.glance", category: "camera")
+
+    /// Bumped by every `start()` and `stop()`; async work belonging to an earlier run compares against it and bails.
+    @ObservationIgnored private var runGeneration: UInt64 = 0
+    /// Bumped whenever the session is replaced or retired. Frames carry it, so one from an earlier session is never published.
+    @ObservationIgnored private var sessionGeneration: UInt64 = 0
+    // AVCaptureVideoDataOutput does not retain its delegate.
+    @ObservationIgnored private var framePublisher: FramePublisher?
 
     // MARK: Recovery state
 
-    /// What the caller asked for, independent of what the hardware is doing. Recovery only ever restarts toward this.
+    /// The run has a session (or is recovering one). Recovery only ever restarts toward this.
     @ObservationIgnored private var wantsRunning = false
-    /// Bumped by every `stop()`; async work started before a stop compares against it and bails.
-    @ObservationIgnored private var runGeneration = 0
-    /// The current input can't be trusted: the Mac slept, the session hit a runtime error, or the device disconnected.
-    /// Forces a fresh `AVCaptureDeviceInput` even when the resolved device has the same `uniqueID`.
-    @ObservationIgnored private var inputIsStale = false
+    /// `start()` finished opening the camera. Until then it handles problems itself.
+    @ObservationIgnored private var hasStarted = false
+    /// The camera this run opened. Recovery reopens exactly this one, never a substitute.
+    @ObservationIgnored private var openedDevice: (id: String, type: AVCaptureDevice.DeviceType)?
     @ObservationIgnored private var lastFrameAt: ContinuousClock.Instant?
-    /// When `startRunning()` last returned (it blocks for a while on some Intel cameras), so the watchdog only times the
-    /// sensor's warm-up, never a start that is still in progress. nil while a start is pending.
+    /// When the session last finished starting (it blocks for a while on some Intel cameras), so the watchdog only times the
+    /// sensor's warm-up, never a start that is still in progress.
     @ObservationIgnored private var sessionStartedAt: ContinuousClock.Instant?
+    /// Retired for sleep; nothing restarts until the Mac wakes or someone calls `start()`.
+    @ObservationIgnored private var isRetiredForSleep = false
     /// Reset by a delivered frame, a new `start()`, a wake or a reconnect, so only back-to-back failures count.
     @ObservationIgnored private var recoveryAttempts = 0
-    @ObservationIgnored private var isRecovering = false
+    /// The run whose recovery is in flight, if any.
+    @ObservationIgnored private var recoveringRun: UInt64?
     @ObservationIgnored private var watchdogTask: Task<Void, Never>?
     @ObservationIgnored private var observerTokens: [(NotificationCenter, NSObjectProtocol)] = []
 
-    /// Covers the first frame, which takes ~1 s on Intel FaceTime cameras, and any later stall.
+    /// Covers the first frame, which takes ~1.3 s on a BRIO and ~1 s on Intel FaceTime cameras, and any later stall.
     private let frameTimeout: Duration = .seconds(3)
     private let maxRecoveryAttempts = 3
     /// Right after a deep-sleep wake the camera can still be re-enumerating, so "no device" is often only briefly true.
@@ -101,14 +114,9 @@ final class CameraManager: NSObject {
     /// rather than left to the preset, since the device would otherwise keep the format that failed.
     @ObservationIgnored private var formatOverrideFailedDeviceIDs: Set<String> = []
     @ObservationIgnored private var currentInputUsesCustomFormat = false
-    /// The device swap in flight, if any. A wake recovery and a fresh `start()` can both reach `reconcileDevice` at once;
-    /// the second waits this out, so neither removes the other's input or leaves `currentInput` naming the wrong one.
-    @ObservationIgnored private var deviceSwap: Task<Bool, Never>?
-    @ObservationIgnored private var deviceSwapCount = 0
 
     override init() {
         super.init()
-        framePublisher.owner = self
         observeSessionAndSystemEvents()
     }
 
@@ -119,12 +127,18 @@ final class CameraManager: NSObject {
     }
 
     func start() async {
+        // Retires the old session before any suspension. A concurrent stop/start
+        // cannot let this request's old session stop a newer request's camera.
+        endRun()
+        isRetiredForSleep = false
+        let run = runGeneration
         let status = AVCaptureDevice.authorizationStatus(for: .video)
         switch status {
         case .authorized:
             permission = .granted
         case .notDetermined:
             let granted = await AVCaptureDevice.requestAccess(for: .video)
+            guard run == runGeneration, !Task.isCancelled else { return }
             permission = granted ? .granted : .denied
         default:
             permission = .denied
@@ -138,42 +152,86 @@ final class CameraManager: NSObject {
             return
         }
 
+        guard run == runGeneration, !Task.isCancelled else { return }
         errorMessage = nil
-        wantsRunning = true
-        recoveryAttempts = 0
-        let generation = runGeneration
-        await configureSessionIfNeeded()
-        guard generation == runGeneration else { return }
-
-        // A session left running on a dead input (e.g. across sleep) must really stop before the input is swapped —
-        // otherwise `startRunning()` sees `isRunning` and does nothing, which is the "notch scans, light stays off" bug.
-        if inputIsStale {
-            await stopSessionOnQueue()
-            guard generation == runGeneration else { return }
+        // Reattaching the USB driver completes before AVFoundation necessarily
+        // republishes the BRIO. Wait briefly for the selected device; never
+        // substitute another camera while it is absent.
+        let deviceDeadline = ContinuousClock.now + .seconds(5)
+        var selectedDevice = await CameraDeviceCatalog.resolveDeviceForCapture()
+        while selectedDevice == nil && ContinuousClock.now < deviceDeadline {
+            guard run == runGeneration, !Task.isCancelled else { return }
+            do { try await Task.sleep(for: .milliseconds(200)) }
+            catch { return }
+            guard run == runGeneration, !Task.isCancelled else { return }
+            selectedDevice = await CameraDeviceCatalog.resolveDeviceForCapture()
+        }
+        guard run == runGeneration, !Task.isCancelled else { return }
+        guard let device = selectedDevice else {
+            errorMessage = "The selected camera is unavailable. Reconnect it or choose a camera in Settings."
+            return
         }
 
-        await attachDevice(generation: generation)
-        guard generation == runGeneration, currentInput != nil else { return }
-
-        startSessionOnQueue()
-        isRunning = true
+        wantsRunning = true
+        let error = await openSession(on: device)
+        guard run == runGeneration else { return }
+        if Task.isCancelled || error != nil {
+            stop()
+            errorMessage = error
+            return
+        }
+        hasStarted = true
         startWatchdog()
     }
 
     func stop() {
-        wantsRunning = false
+        endRun()
+        framePublisher = nil
+    }
+
+    /// Drain and release AVFoundation's USB objects before the helper takes
+    /// the BRIO. A queued stop alone does not complete the handoff.
+    func stopAndWait() async {
+        stop()
+        await withCheckedContinuation { continuation in
+            sessionQueue.async { continuation.resume() }
+        }
+    }
+
+    /// Everything `stop()` and a new `start()` share: no earlier run, recovery or frame can have any effect after this.
+    private func endRun() {
         runGeneration &+= 1
+        wantsRunning = false
+        hasStarted = false
+        openedDevice = nil
+        recoveryAttempts = 0
+        recoveringRun = nil
         watchdogTask?.cancel()
         watchdogTask = nil
-        sessionQueue.async { [session] in
-            if session.isRunning {
-                session.stopRunning()
-            }
-        }
         isRunning = false
+        retireCurrentSession()
+    }
+
+    /// Drops the current session and its last frame. Callbacks it already queued are ignored from here on.
+    private func retireCurrentSession() {
+        sessionGeneration &+= 1
         currentFrame = nil
         lastFrameAt = nil
         sessionStartedAt = nil
+        retire(session)
+    }
+
+    private func retire(_ retired: AVCaptureSession) {
+        sessionQueue.async {
+            if retired.isRunning { retired.stopRunning() }
+            retired.beginConfiguration()
+            for output in retired.outputs {
+                (output as? AVCaptureVideoDataOutput)?.setSampleBufferDelegate(nil, queue: nil)
+                retired.removeOutput(output)
+            }
+            for input in retired.inputs { retired.removeInput(input) }
+            retired.commitConfiguration()
+        }
     }
 
     private func describe(_ status: AVAuthorizationStatus) -> String {
@@ -186,148 +244,70 @@ final class CameraManager: NSObject {
         }
     }
 
-    private var isConfigured = false
-    private var currentInput: AVCaptureDeviceInput?
-
-    /// Every session change runs on `sessionQueue`, never the main thread: configuring a capture session (and above all
-    /// opening a device, see `swapInput(to:)`) can block for tens to hundreds of ms, and a scan starts right as the notch
-    /// animates in — on the main thread that work dropped frames from the animation.
-    private func configureSessionIfNeeded() async {
-        guard !isConfigured else { return }
-        isConfigured = true
-
-        await onSessionQueue { [session, videoOutput, framePublisher, sessionQueue] in
-            session.beginConfiguration()
-            // `.high` doesn't guarantee the sensor's max resolution; macOS (unlike iOS) doesn't fight an explicitly-set
-            // `activeFormat`, so leaving this at `.high` and locking the format separately below is sufficient.
-            session.sessionPreset = .high
-
-            videoOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
-            videoOutput.alwaysDiscardsLateVideoFrames = true
-            videoOutput.setSampleBufferDelegate(framePublisher, queue: sessionQueue)
-            if session.canAddOutput(videoOutput) {
-                session.addOutput(videoOutput)
-            }
-
-            session.commitConfiguration()
-        }
-    }
-
-    /// Runs `work` on `sessionQueue` and waits for it. Session work is serialized there, so anything queued after this
-    /// (a start, a stop, another swap) sees its result.
-    private func onSessionQueue<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
-        await withCheckedContinuation { continuation in
-            sessionQueue.async {
-                continuation.resume(returning: work())
-            }
-        }
-    }
-
-    /// Retries a missing device only when the input went stale, since that's when the camera may still be reappearing.
-    /// A Mac that simply has no camera gets its error right away.
-    private func attachDevice(generation: Int) async {
-        var attempt = 1
-        while true {
-            let device = await CameraDeviceCatalog.resolveDeviceForCapture()
-            guard generation == runGeneration else { return }
-            if let device, await reconcileDevice(device) { return }
-            guard inputIsStale, attempt < deviceWaitAttempts else {
-                errorMessage = "No camera device found."
-                return
-            }
-            attempt += 1
-            try? await Task.sleep(for: deviceWaitInterval)
-            guard generation == runGeneration else { return }
-        }
-    }
-
-    /// Called on every `start()` so a camera preference change in Settings takes effect without an app restart, and on
-    /// every recovery. Returns whether a usable input is attached.
-    private func reconcileDevice(_ device: AVCaptureDevice) async -> Bool {
-        // The swap's own task clears `deviceSwap` before it completes, so this can't spin on a finished swap.
-        while let inFlight = deviceSwap {
-            _ = await inFlight.value
-        }
-        guard CameraDeviceCatalog.isUsable(device) else { return false }
-        if let currentInput, !inputIsStale, CameraDeviceCatalog.isUsable(currentInput.device),
-           currentInput.device.uniqueID == device.uniqueID {
-            return true
-        }
-
-        deviceSwapCount &+= 1
-        let token = deviceSwapCount
-        let swap = Task { () -> Bool in
-            let attached = await self.swapInput(to: device)
-            if self.deviceSwapCount == token { self.deviceSwap = nil }
-            return attached
-        }
-        deviceSwap = swap
-        return await swap.value
-    }
-
-    /// Replaces the session's input with a fresh one for `device`. The AVFoundation work happens on `sessionQueue`; only
-    /// the bookkeeping happens here.
-    private func swapInput(to device: AVCaptureDevice) async -> Bool {
-        Self.log.notice("Opening camera \(device.localizedName, privacy: .public) (\(device.deviceType.rawValue, privacy: .public))")
-        currentInput = nil
+    /// Replaces the session with a new one on `device` and starts it. USB IR capture detaches and reattaches the BRIO's
+    /// drivers; its uniqueID survives, but the old CMIO input/connection does not, so the stopped pipeline is never reused.
+    /// Returns an error message, or nil on success and when something newer already replaced this session.
+    private func openSession(on device: AVCaptureDevice) async -> String? {
+        retireCurrentSession()
+        let token = sessionGeneration
+        let replacement = AVCaptureSession()
+        let publisher = FramePublisher(owner: self, generation: token)
+        session = replacement
+        framePublisher = publisher
+        openedDevice = (device.uniqueID, device.deviceType)
         currentInputUsesCustomFormat = false
+        isRunning = true
+        Self.log.notice("Opening camera \(device.localizedName, privacy: .public) (\(device.deviceType.rawValue, privacy: .public))")
+
         let conservativeFormat = formatOverrideFailedDeviceIDs.contains(device.uniqueID)
         let minimumFrameRate = minimumFormatFrameRate
-
-        let swap = await onSessionQueue { [session] in
-            Self.replaceInput(
-                of: session, with: device,
-                conservativeFormat: conservativeFormat, minimumFrameRate: minimumFrameRate
-            )
+        let result: (error: String?, usesCustomFormat: Bool) = await withCheckedContinuation { continuation in
+            sessionQueue.async { [sessionQueue] in
+                continuation.resume(returning: Self.configureAndStart(
+                    replacement, device: device, publisher: publisher, queue: sessionQueue,
+                    conservativeFormat: conservativeFormat, minimumFrameRate: minimumFrameRate))
+            }
         }
-
-        currentInput = swap.input
-        currentInputUsesCustomFormat = swap.usesCustomFormat
-        guard currentInput != nil else { return false }
-        inputIsStale = false
-        // Anything captured on the old input predates whatever made it stale (often a sleep), so it mustn't be scanned.
-        currentFrame = nil
-        return true
+        guard token == sessionGeneration else { return nil }
+        currentInputUsesCustomFormat = result.usesCustomFormat
+        sessionStartedAt = .now
+        return result.error
     }
 
-    /// What a swap on `sessionQueue` produced — the only way its AVFoundation objects cross back to the main actor.
-    private struct InputSwap: @unchecked Sendable {
-        let input: AVCaptureDeviceInput?
-        let usesCustomFormat: Bool
-    }
-
-    /// Runs on `sessionQueue`. Removes every existing input rather than a remembered one, so the session always ends up
-    /// with exactly the input this swap attached.
-    private nonisolated static func replaceInput(
-        of session: AVCaptureSession,
-        with device: AVCaptureDevice,
-        conservativeFormat: Bool,
-        minimumFrameRate: Float64
-    ) -> InputSwap {
+    /// Configuration, start, stop and teardown all run on sessionQueue, never the main thread: opening a device can block for
+    /// tens to hundreds of ms, right as the notch animates in.
+    private nonisolated static func configureAndStart(
+        _ session: AVCaptureSession, device: AVCaptureDevice,
+        publisher: FramePublisher, queue: DispatchQueue,
+        conservativeFormat: Bool, minimumFrameRate: Float64
+    ) -> (error: String?, usesCustomFormat: Bool) {
         session.beginConfiguration()
-        defer { session.commitConfiguration() }
-        for input in session.inputs {
-            session.removeInput(input)
-        }
+        session.sessionPreset = .high
+        let output = AVCaptureVideoDataOutput()
+        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+        output.alwaysDiscardsLateVideoFrames = true
+        output.setSampleBufferDelegate(publisher, queue: queue)
+        let usesCustomFormat: Bool
         do {
             let input = try AVCaptureDeviceInput(device: device)
-            guard session.canAddInput(input) else {
-                log.error("Session refused input for \(device.localizedName, privacy: .public)")
-                return InputSwap(input: nil, usesCustomFormat: false)
+            guard session.canAddInput(input), session.canAddOutput(output) else {
+                session.commitConfiguration()
+                return ("Could not connect to the selected camera.", false)
             }
             session.addInput(input)
-            let usesCustomFormat = selectCaptureFormat(
-                for: device, conservative: conservativeFormat, minimumFrameRate: minimumFrameRate
-            )
-            return InputSwap(input: input, usesCustomFormat: usesCustomFormat)
+            session.addOutput(output)
+            usesCustomFormat = selectCaptureFormat(for: device, conservative: conservativeFormat, minimumFrameRate: minimumFrameRate)
         } catch {
-            log.error("Couldn't open \(device.localizedName, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            return InputSwap(input: nil, usesCustomFormat: false)
+            session.commitConfiguration()
+            return ("Could not start the selected camera: " + error.localizedDescription, false)
         }
+        session.commitConfiguration()
+        session.startRunning()
+        return (session.isRunning ? nil : "The selected camera could not start. Try again.", usesCustomFormat)
     }
 
     /// Highest resolution among formats that can actually stream — Vision still works from the downscaled frame; this
-    /// only affects what `CameraFrame.source` (and therefore `renderCrop`) has to work with. Returns whether the
+    /// only affects what `CameraFrame.source` (and therefore `renderRegion`) has to work with. Returns whether the
     /// high-resolution choice was applied (as opposed to the conservative fallback or the preset's own choice).
     /// `conservative` is for cameras whose highest-resolution format produced no frames (see `formatOverrideFailedDeviceIDs`).
     private nonisolated static func selectCaptureFormat(
@@ -359,45 +339,20 @@ final class CameraManager: NSObject {
         }
     }
 
-    // MARK: Session lifecycle
-
-    private func startSessionOnQueue() {
-        sessionStartedAt = nil
-        lastFrameAt = nil
-        let generation = runGeneration
-        sessionQueue.async { [weak self, session] in
-            if !session.isRunning {
-                session.startRunning()
-            }
-            Task { @MainActor [weak self] in
-                guard let self, generation == self.runGeneration else { return }
-                self.sessionStartedAt = .now
-            }
-        }
-    }
-
-    /// Awaitable so a rebuild can be sure the session has actually stopped before swapping its input.
-    private func stopSessionOnQueue() async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            sessionQueue.async { [session] in
-                if session.isRunning {
-                    session.stopRunning()
-                }
-                continuation.resume()
-            }
-        }
-    }
+    // MARK: Recovery
 
     /// A session can look healthy and still deliver nothing (a dead input after wake, a stall the system never reports),
     /// so frame arrival is the only signal trusted here.
     private func startWatchdog() {
         watchdogTask?.cancel()
-        let generation = runGeneration
+        let run = runGeneration
+        let watchdogStartedAt = ContinuousClock.now
         watchdogTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(500))
-                guard let self, !Task.isCancelled, self.wantsRunning, generation == self.runGeneration else { return }
-                guard !self.isRecovering, let reference = self.lastFrameAt ?? self.sessionStartedAt else { continue }
+                guard let self, !Task.isCancelled, self.wantsRunning, run == self.runGeneration else { return }
+                guard self.recoveringRun == nil, !self.isRetiredForSleep else { continue }
+                let reference = self.lastFrameAt ?? self.sessionStartedAt ?? watchdogStartedAt
                 if ContinuousClock.now - reference >= self.frameTimeout {
                     let neverDelivered = self.lastFrameAt == nil
                     if neverDelivered { self.distrustCustomFormatIfExternal() }
@@ -410,43 +365,51 @@ final class CameraManager: NSObject {
     /// A webcam that never delivers a frame on its custom format may not be able to stream it; built-in cameras always can,
     /// and they're the ones a dead input after wake affects, so they keep their high-resolution format.
     private func distrustCustomFormatIfExternal() {
-        guard currentInputUsesCustomFormat, let device = currentInput?.device,
-              device.deviceType != .builtInWideAngleCamera else { return }
-        formatOverrideFailedDeviceIDs.insert(device.uniqueID)
-        Self.log.notice("No frames from \(device.localizedName, privacy: .public) on its custom format; using its default format from now on")
+        guard currentInputUsesCustomFormat, let openedDevice, openedDevice.type != .builtInWideAngleCamera else { return }
+        formatOverrideFailedDeviceIDs.insert(openedDevice.id)
+        Self.log.notice("No frames on the camera's custom format; using a conservative format from now on")
     }
 
-    /// Tears the session down to a fresh input and restarts it — the in-process equivalent of relaunching the app.
+    /// Replaces the session with a fresh one on the same camera — the in-process equivalent of relaunching the app. Never
+    /// moves to another camera: a run keeps the one it started with, or reports that it's gone.
     private func recover(reason: String) {
-        inputIsStale = true
-        guard wantsRunning, !isRecovering else { return }
+        guard wantsRunning, hasStarted, !isRetiredForSleep, recoveringRun == nil, let openedDevice else { return }
         guard recoveryAttempts < maxRecoveryAttempts else {
             guard watchdogTask != nil else { return }
-            Self.log.error("Camera still not delivering frames after \(self.maxRecoveryAttempts) restarts (\(reason, privacy: .public)); giving up until the next start")
+            Self.log.error("Camera still not delivering frames after \(self.maxRecoveryAttempts) restarts (\(reason, privacy: .public)); giving up until it reconnects or the next start")
             errorMessage = "The camera stopped responding. Try again, or quit and reopen glance."
             watchdogTask?.cancel()
             watchdogTask = nil
+            retireCurrentSession()
             return
         }
         recoveryAttempts += 1
-        isRecovering = true
+        let run = runGeneration
+        recoveringRun = run
         Self.log.notice("Restarting camera session (\(reason, privacy: .public)), attempt \(self.recoveryAttempts)")
+        retireCurrentSession()
 
-        let generation = runGeneration
         Task { [weak self] in
             guard let self else { return }
-            defer { self.isRecovering = false }
-            await self.stopSessionOnQueue()
-            guard self.wantsRunning, generation == self.runGeneration else { return }
-            await self.attachDevice(generation: generation)
-            guard self.wantsRunning, generation == self.runGeneration else { return }
-            guard self.currentInput != nil else {
-                // No device came back yet: the next attempt waits a full timeout rather than firing on the next tick.
+            // A newer run may have its own recovery by now; only clear this one's.
+            defer { if self.recoveringRun == run { self.recoveringRun = nil } }
+            var device: AVCaptureDevice?
+            for attempt in 1...self.deviceWaitAttempts {
+                device = await CameraDeviceCatalog.reopenableDevice(id: openedDevice.id)
+                guard run == self.runGeneration, !self.isRetiredForSleep else { return }
+                if device != nil || attempt == self.deviceWaitAttempts { break }
+                try? await Task.sleep(for: self.deviceWaitInterval)
+                guard run == self.runGeneration, !self.isRetiredForSleep else { return }
+            }
+            guard let device else {
+                // It didn't come back yet: the next attempt waits a full timeout rather than firing on the next tick.
                 self.sessionStartedAt = .now
                 return
             }
-            self.errorMessage = nil
-            self.startSessionOnQueue()
+            if let error = await self.openSession(on: device) {
+                // The watchdog tries again, up to the limit.
+                Self.log.error("Camera restart failed: \(error, privacy: .public)")
+            }
         }
     }
 
@@ -454,63 +417,66 @@ final class CameraManager: NSObject {
 
     private func observeSessionAndSystemEvents() {
         let center = NotificationCenter.default
-        observe(center, AVCaptureSession.runtimeErrorNotification, object: session) { manager, note in
+        observe(center, AVCaptureSession.runtimeErrorNotification) { manager, note in
+            guard manager.isCurrentSession(note) else { return }
             let error = note.userInfo?[AVCaptureSessionErrorKey] as? NSError
             Self.log.error("Session runtime error: \(error?.localizedDescription ?? "unknown", privacy: .public) (\(error?.code ?? 0))")
             manager.recover(reason: "runtime error")
         }
-        observe(center, AVCaptureSession.wasInterruptedNotification, object: session) { _, _ in
+        observe(center, AVCaptureSession.wasInterruptedNotification) { manager, note in
+            guard manager.isCurrentSession(note) else { return }
             // Usually followed by `interruptionEnded`; if not, the watchdog notices the missing frames.
             Self.log.notice("Session interrupted")
         }
-        observe(center, AVCaptureSession.interruptionEndedNotification, object: session) { manager, _ in
+        observe(center, AVCaptureSession.interruptionEndedNotification) { manager, note in
+            guard manager.isCurrentSession(note), manager.wantsRunning, manager.recoveringRun == nil else { return }
             Self.log.notice("Session interruption ended")
-            guard manager.wantsRunning, !manager.isRecovering else { return }
-            manager.startSessionOnQueue()
+            manager.sessionQueue.async { [session = manager.session] in
+                // A session retired meanwhile has no inputs left; leave it stopped.
+                if !session.isRunning, !session.inputs.isEmpty { session.startRunning() }
+            }
         }
-        observe(center, AVCaptureDevice.wasDisconnectedNotification, object: nil) { manager, note in
-            guard let device = note.object as? AVCaptureDevice,
-                  device.uniqueID == manager.currentInput?.device.uniqueID else { return }
+        observe(center, AVCaptureDevice.wasDisconnectedNotification) { manager, note in
+            guard let device = note.object as? AVCaptureDevice, device.uniqueID == manager.openedDevice?.id else { return }
             Self.log.notice("Camera disconnected: \(device.localizedName, privacy: .public)")
             manager.recover(reason: "device disconnected")
         }
-        observe(center, AVCaptureDevice.wasConnectedNotification, object: nil) { manager, _ in
-            guard manager.wantsRunning else { return }
-            let inputIsDead = manager.currentInput.map { !$0.device.isConnected } ?? true
-            guard manager.inputIsStale || inputIsDead else { return }
+        observe(center, AVCaptureDevice.wasConnectedNotification) { manager, note in
+            guard manager.wantsRunning, manager.hasStarted, manager.lastFrameAt == nil,
+                  let device = note.object as? AVCaptureDevice, device.uniqueID == manager.openedDevice?.id else { return }
             // A reconnect is new information, so it earns a fresh set of attempts.
             manager.recoveryAttempts = 0
             manager.recover(reason: "device reconnected")
+            if manager.watchdogTask == nil { manager.startWatchdog() }
         }
 
         let workspace = NSWorkspace.shared.notificationCenter
-        observe(workspace, NSWorkspace.willSleepNotification, object: nil) { manager, _ in
+        observe(workspace, NSWorkspace.willSleepNotification) { manager, _ in
+            guard manager.wantsRunning else { return }
             // Stop the hardware now so nothing comes back from sleep claiming to be running, and drop the last frame so
             // a pre-sleep image can't be scanned after wake.
-            manager.inputIsStale = true
-            manager.currentFrame = nil
-            manager.lastFrameAt = nil
-            manager.sessionQueue.async { [session = manager.session] in
-                if session.isRunning {
-                    session.stopRunning()
-                }
-            }
+            manager.isRetiredForSleep = true
+            manager.retireCurrentSession()
         }
-        observe(workspace, NSWorkspace.didWakeNotification, object: nil) { manager, _ in
-            manager.inputIsStale = true
-            guard manager.wantsRunning else { return }
+        observe(workspace, NSWorkspace.didWakeNotification) { manager, _ in
+            // A `start()` since the sleep already opened a fresh session; leave that one alone.
+            guard manager.isRetiredForSleep else { return }
+            manager.isRetiredForSleep = false
             manager.recoveryAttempts = 0
             manager.recover(reason: "system wake")
         }
     }
 
+    private func isCurrentSession(_ note: Notification) -> Bool {
+        (note.object as? AVCaptureSession) === session
+    }
+
     private func observe(
         _ center: NotificationCenter,
         _ name: Notification.Name,
-        object: AnyObject?,
         handler: @escaping @MainActor (CameraManager, Notification) -> Void
     ) {
-        let token = center.addObserver(forName: name, object: object, queue: .main) { [weak self] note in
+        let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 handler(self, note)
@@ -519,9 +485,9 @@ final class CameraManager: NSObject {
         observerTokens.append((center, token))
     }
 
-    fileprivate func publish(frame: CameraFrame) {
-        // A frame already in flight when `stop()` ran would otherwise reappear after it.
-        guard wantsRunning else { return }
+    fileprivate func publish(frame: CameraFrame, generation: UInt64) {
+        // A callback queued before stop must never become a new scan's proof.
+        guard isRunning, sessionGeneration == generation else { return }
         currentFrame = frame
         lastFrameAt = .now
         if recoveryAttempts > 0 {
@@ -531,24 +497,32 @@ final class CameraManager: NSObject {
         }
     }
 
-    /// Renders a native-resolution crop of `imageRect` from `frame.source`, for spoof-cue extraction which
-    /// needs pixel detail (screen texture, moiré, gloss) the downscaled working frame throws away.
-    nonisolated static func renderCrop(from frame: CameraFrame, imageRect: CGRect, maxEdge: CGFloat = 448) -> RenderedCrop? {
+    // MARK: Crops
+
+    /// Renders exactly `imageRect` at native resolution, for recognition detail the downscaled working frame throws away.
+    nonisolated static func renderCrop(from frame: CameraFrame, imageRect: CGRect, maxEdge: CGFloat = 448) -> CGImage? {
+        renderRegion(from: frame, imageRect: imageRect, maxEdge: maxEdge)?.image
+    }
+
+    /// The detected face at native resolution plus a ~1.3x margin, so the jawline and forehead aren't clipped where Vision's
+    /// box runs tight. For the glare cue only, which masks back down to the face: background outside it must never count as
+    /// a facial reflection. DeviceBezelDetector independently examines the full camera frame.
+    nonisolated static func renderFaceCrop(from frame: CameraFrame, imageRect: CGRect) -> RenderedCrop? {
+        renderRegion(from: frame, imageRect: imageRect.insetBy(dx: -imageRect.width * 0.15, dy: -imageRect.height * 0.15), maxEdge: 448)
+    }
+
+    private nonisolated static func renderRegion(from frame: CameraFrame, imageRect: CGRect, maxEdge: CGFloat) -> RenderedCrop? {
         let workingWidth = CGFloat(frame.image.width)
         let workingHeight = CGFloat(frame.image.height)
         guard workingWidth > 0, workingHeight > 0 else { return nil }
         let scaleX = frame.sourceSize.width / workingWidth
         let scaleY = frame.sourceSize.height / workingHeight
 
-        // Expand ~1.3x so the jawline and forehead aren't clipped where Vision's box runs tight. The glare cue
-        // then masks back down to the face oval, so the extra background here is never measured.
-        let expanded = imageRect.insetBy(dx: -imageRect.width * 0.15, dy: -imageRect.height * 0.15)
-
         // Flip from `imageRect`'s top-left/y-down space to Core Image's bottom-left/y-up (reverse of FaceDetector.convertToImageSpace).
-        let nativeX = expanded.origin.x * scaleX
-        let nativeWidth = expanded.width * scaleX
-        let nativeHeight = expanded.height * scaleY
-        let nativeY = frame.sourceSize.height - (expanded.origin.y + expanded.height) * scaleY
+        let nativeX = imageRect.origin.x * scaleX
+        let nativeWidth = imageRect.width * scaleX
+        let nativeHeight = imageRect.height * scaleY
+        let nativeY = frame.sourceSize.height - (imageRect.origin.y + imageRect.height) * scaleY
         var nativeRect = CGRect(x: nativeX, y: nativeY, width: nativeWidth, height: nativeHeight)
 
         let sourceExtent = CGRect(origin: .zero, size: frame.sourceSize)
@@ -576,7 +550,7 @@ final class CameraManager: NSObject {
     }
 
     /// `CIContext` is expensive to create and safe to reuse concurrently. Explicitly `nonisolated` since a `static let`
-    /// on this `@MainActor` class would otherwise be main-actor-isolated, which the `nonisolated renderCrop` can't touch.
+    /// on this `@MainActor` class would otherwise be main-actor-isolated, which the `nonisolated renderRegion` can't touch.
     private nonisolated static let cropRenderContext = CameraManager.makeBackgroundCIContext()
 
     /// Frame work runs while the notch is animating, so its GPU passes yield to the window server's instead of competing
@@ -587,20 +561,30 @@ final class CameraManager: NSObject {
 
     /// Sample-buffer callbacks arrive on `sessionQueue`, off the main actor; this delegate converts there, then hops back.
     /// Explicitly `nonisolated` (the project defaults to the main actor) since it's handed to the output on `sessionQueue`
-    /// and called there. `@unchecked Sendable`: its mutable state is only touched on `sessionQueue`, and `owner` once at init.
+    /// and called there. `@unchecked Sendable`: its mutable state is only touched on `sessionQueue`.
     private nonisolated final class FramePublisher: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
-        weak var owner: CameraManager?
+        private weak var owner: CameraManager?
+        private let generation: UInt64
+
+        init(owner: CameraManager, generation: UInt64) {
+            self.owner = owner
+            self.generation = generation
+            // Unique across restarts, so a scan never mistakes a new session's frame for one it already processed.
+            self.nextFrameID = generation << CameraFrame.sessionIDShift
+            super.init()
+        }
         private let ciContext = CameraManager.makeBackgroundCIContext()
         /// Detection only needs a modest resolution; the live preview renders from the capture session directly and
-        /// is unaffected. The undownscaled `source` is kept alongside for callers needing native pixels (`renderCrop`).
+        /// is unaffected. The undownscaled `source` is kept alongside for callers needing native pixels (`renderCrop`, `renderFaceCrop`).
         private let maxLongEdge: CGFloat = 640
-        private var nextFrameID: UInt64 = 0
+        private var nextFrameID: UInt64
 
         func captureOutput(
             _ output: AVCaptureOutput,
             didOutput sampleBuffer: CMSampleBuffer,
             from connection: AVCaptureConnection
         ) {
+            let capturedAt = ContinuousClock.now
             guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
             let sourceImage = CIImage(cvPixelBuffer: pixelBuffer)
             let sourceExtent = sourceImage.extent
@@ -615,13 +599,14 @@ final class CameraManager: NSObject {
             nextFrameID &+= 1
             let frame = CameraFrame(
                 id: nextFrameID,
+                capturedAt: capturedAt,
                 image: cgImage,
                 source: sourceImage,
                 sourceSize: sourceExtent.size
             )
 
-            Task { @MainActor [weak owner] in
-                owner?.publish(frame: frame)
+            Task { @MainActor [weak owner, generation] in
+                owner?.publish(frame: frame, generation: generation)
             }
         }
     }

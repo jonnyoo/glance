@@ -30,8 +30,27 @@ nonisolated enum LivenessFeatureExtractor {
         let glareResult = faceCrop.flatMap { crop in
             GlareCueExtractor.analyze(faceCrop: crop.image, mask: glareMask(for: face, in: crop), renderOverlay: renderOverlay)
         }
-        let livenessFrame = makeFrame(face: face, result: result, deviceOverlap: deviceOverlap, glare: glareResult?.sample, timestamp: timestamp)
+        let outline = faceCrop.flatMap { outlineGlare(for: face, in: $0) }
+        var glare = glareResult?.sample ?? outline
+        if let outline {
+            glare?.outlineSpecularFraction = outline.specularFraction
+            glare?.outlineClusterRatio = outline.specularClusterRatio
+        }
+        let livenessFrame = makeFrame(face: face, result: result, deviceOverlap: deviceOverlap, glare: glare, timestamp: timestamp)
         return (livenessFrame, glareResult?.overlay)
+    }
+
+    /// Specular glare over the detected facial outline, or the whole face box when there's no usable outline. Cut back to
+    /// the face box first, so the margin `renderFaceCrop` adds never counts.
+    private static func outlineGlare(for face: DetectedFace, in crop: RenderedCrop) -> GlareSample? {
+        let wholeCrop = CGRect(x: 0, y: 0, width: crop.image.width, height: crop.image.height)
+        let faceRect = crop.cropRect(fromWorking: face.boundingBox).integral.intersection(wholeCrop)
+        guard !faceRect.isNull, !faceRect.isEmpty, let faceOnly = crop.image.cropping(to: faceRect) else { return nil }
+        let region = face.landmarks?.faceContour.flatMap {
+            GlareFaceRegion.polygon(contour: LandmarkGeometry.imagePoints(of: $0, imageSize: face.imageSize),
+                faceBounds: face.boundingBox, imageSize: face.imageSize)
+        }
+        return GlareCueExtractor.extract(faceCrop: faceOnly, faceRegion: region)
     }
 
     /// The face oval the glare cue measures inside, in `crop`'s pixels. Landmarks give the real head shape; without

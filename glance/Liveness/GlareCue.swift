@@ -182,7 +182,7 @@ nonisolated struct GlareFaceMask: Equatable {
         )
     }
 
-    /// Offline probe only: an image already cropped to `CameraManager.renderCrop`'s ~1.3x margin, with the face
+    /// Offline probe only: an image already cropped to `CameraManager.renderFaceCrop`'s ~1.3x margin, with the face
     /// assumed centered — the oval fills the inner ~1/1.3 of it, matching where the face box would have been.
     static func wholeCrop(width: Int, height: Int) -> GlareFaceMask {
         let box = CGRect(x: 0, y: 0, width: width, height: height)
@@ -196,7 +196,7 @@ nonisolated struct GlareFaceMask: Equatable {
 }
 
 struct GlareSample: Equatable {
-    /// Native pixel width of the measured crop; `renderCrop` only ever downsamples, so this
+    /// Native pixel width of the measured crop; `renderFaceCrop` only ever downsamples, so this
     /// is an honest detail measure — the cue confidence-weights down as it shrinks.
     let cropPixelWidth: CGFloat
 
@@ -222,4 +222,9 @@ struct GlareSample: Equatable {
     /// The largest single connected sheen region, as a fraction of the face. Skin's own shine is a few small
     /// spots; a reflection on glass is one sizeable sheet, so this — not the total — is what the cue thresholds.
     var sheenBlobFraction: Float = 0
+
+    /// The specular reading taken over the full facial outline instead of the oval — see
+    /// `GlareCueExtractor.extract(faceCrop:faceRegion:)`. The cue uses whichever of the two looks worse.
+    var outlineSpecularFraction: Float = 0
+    var outlineClusterRatio: Float = 0
 }

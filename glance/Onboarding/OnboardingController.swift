@@ -11,6 +11,7 @@
 //
 
 import Foundation
+import os
 import Observation
 import AVFoundation
 import AppKit
@@ -343,6 +344,8 @@ final class OnboardingController {
     /// 9 buckets x 2 samples = 18 total — the same composition the match threshold was
     /// calibrated against, so the averaged template keeps the same shape.
     private let samplesPerPose = 2
+    /// Pose and quality numbers only, for calibrating the per-pose quality grading. Never names or embeddings.
+    nonisolated private static let enrollmentLog = Logger(subsystem: "com.jonathan.glance", category: "enrollment")
     /// Permissive floor for Vision's capture-quality score (no fixed universal cutoff) —
     /// better to accept a mediocre sample than stall the whole flow. Vision's score
     /// already penalises motion blur, which is what lets steadiness replace a hold timer.
@@ -359,10 +362,9 @@ final class OnboardingController {
     /// Shown alone at the start, then as the center instruction once the camera is up.
     static let centerInstruction = "Look Center"
 
-    // Enrollment distance — fixed, deliberately independent of the unlock "Detection
-    // distance" setting so people can enroll from where they actually sit. Frames are
-    // downscaled to 640px for recognition, so ~0.14 of frame width (~90px) is about the
-    // smallest face that still fills ArcFace's 112px aligned crop without upscaling.
+    // Enrollment distance — fixed, so people can enroll from where they actually sit. ~0.14
+    // of frame width is ~90px on the 640px detection frame; samples are then embedded from
+    // the camera's native resolution, where that face comfortably fills ArcFace's 112px crop.
     // Two thresholds (hysteresis) so the box shrinking slightly mid-turn can't flicker
     // the "move closer" prompt.
     private let tooFarEnterWidth: Float = 0.14
@@ -910,15 +912,12 @@ final class OnboardingController {
     }
 
     private func resolveSelectedCameraDevice() -> AVCaptureDevice? {
-        if let id = GlanceSettings.shared.defaultCameraID {
-            return AVCaptureDevice(uniqueID: id)
-        }
-        return resolveDefaultCameraDevice()
+        CameraDeviceCatalog.device(preferredID: GlanceSettings.shared.defaultCameraID)
     }
 
     /// Same fallback `CameraDeviceCatalog.resolvedDevice()` uses once no override applies.
     private func resolveDefaultCameraDevice() -> AVCaptureDevice? {
-        CameraDeviceCatalog.fallbackDevice()
+        CameraDeviceCatalog.device(preferredID: nil)
     }
 
     // MARK: - Guided enrollment
@@ -942,17 +941,17 @@ final class OnboardingController {
 
         let pipeline = self.pipeline
         let minimumWidth = isTooFar ? tooFarExitWidth : tooFarEnterWidth
-        let image = cameraFrame.image
         let outcome = await Task.detached(priority: .userInitiated) {
             do {
-                let faces = try FaceDetector.detectFaces(in: image)
+                // Quality is scored on the native-resolution crop inside `recognize`, not on this small frame.
+                let faces = try FaceDetector.detectFaces(in: cameraFrame.image, includeQuality: false)
                 guard let face = FaceRecognitionPipeline.largestFace(in: faces) else {
                     return EnrollFrameOutcome.noFace
                 }
                 if Float(face.normalizedBoundingBox.width) < minimumWidth {
                     return EnrollFrameOutcome.tooFar
                 }
-                return EnrollFrameOutcome.ready(try pipeline.recognize(face, in: image))
+                return EnrollFrameOutcome.ready(try pipeline.recognize(face, in: cameraFrame))
             } catch {
                 return EnrollFrameOutcome.noFace
             }
@@ -1149,6 +1148,7 @@ final class OnboardingController {
 
         collectedSamples.append(sample)
         sampleCounts[pose] = count
+        Self.enrollmentLog.notice("enrolment sample: pose=\(pose.name, privacy: .public) quality=\(sample.quality ?? -1, format: .fixed(precision: 3), privacy: .public) frames=\(pending.frames, privacy: .public)")
         let now = ContinuousClock.now
         lastCommitAt[pose] = now
         lastProgressAt = now

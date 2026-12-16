@@ -25,27 +25,35 @@ enum CameraDeviceCatalog {
     /// Blocks while CoreMediaIO enumerates devices (Continuity Camera can make
     /// that take a noticeable moment) — prefer `loadAvailableDevices()` from UI.
     static func availableDevices() -> [CameraDevice] {
-        let devices = discoverDevices()
+        let devices = cameraDevices(discoverDevices(allowContinuity: GlanceSettings.shared.allowContinuityCamera))
         lastKnownDevices = devices
         return devices
     }
 
     /// Same as `availableDevices()`, but discovers off the main thread.
     static func loadAvailableDevices() async -> [CameraDevice] {
-        let devices = await Task.detached(priority: .userInitiated) { discoverDevices() }.value
+        let allowContinuity = GlanceSettings.shared.allowContinuityCamera
+        let devices = await Task.detached(priority: .userInitiated) {
+            cameraDevices(discoverDevices(allowContinuity: allowContinuity))
+        }.value
         lastKnownDevices = devices
         return devices
     }
 
-    nonisolated private static func discoverDevices() -> [CameraDevice] {
-        let discovery = AVCaptureDevice.DiscoverySession(
-            deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera],
-            mediaType: .video,
-            position: .unspecified
-        )
-        return discovery.devices.map {
-            CameraDevice(id: $0.uniqueID, name: $0.localizedName, isContinuityCamera: $0.deviceType == .continuityCamera)
-        }
+    nonisolated private static func cameraDevices(_ devices: [AVCaptureDevice]) -> [CameraDevice] {
+        devices.map { CameraDevice(id: $0.uniqueID, name: $0.localizedName, isContinuityCamera: isContinuity($0)) }
+    }
+
+    /// Both signals: `isContinuityCamera` also covers an iPhone reported under another device type.
+    nonisolated private static func isContinuity(_ device: AVCaptureDevice) -> Bool {
+        device.deviceType == .continuityCamera || device.isContinuityCamera
+    }
+
+    nonisolated private static func discoverDevices(allowContinuity: Bool) -> [AVCaptureDevice] {
+        var types: [AVCaptureDevice.DeviceType] = [.builtInWideAngleCamera, .external]
+        if allowContinuity { types.append(.continuityCamera) }
+        let discovery = AVCaptureDevice.DiscoverySession(deviceTypes: types, mediaType: .video, position: .unspecified)
+        return discovery.devices.filter { allowContinuity || !isContinuity($0) }
     }
 
     /// True if the currently-active screen is the Mac's built-in display
@@ -67,60 +75,51 @@ enum CameraDeviceCatalog {
     /// already unlocked some other way.
     nonisolated static func isUsable(_ device: AVCaptureDevice) -> Bool {
         guard device.isConnected, !device.isSuspended else { return false }
-        if device.deviceType == .continuityCamera, LockMonitor.isScreenActuallyLocked() {
+        if isContinuity(device), LockMonitor.isScreenActuallyLocked() {
             return false
         }
         return true
     }
 
-    /// The device to open for capture. Discovers off the main thread first so a camera plugged in since the last
-    /// discovery (or one that re-enumerated after wake) is found, and `lastKnownDevices` stays current.
-    static func resolveDeviceForCapture() async -> AVCaptureDevice? {
-        let devices = await loadAvailableDevices()
-        return resolvedDevice(among: devices.map(\.id))
+    /// The camera the user picked: display-specific override, then flat default. Nil means "System default".
+    private static var preferredID: String? {
+        let settings = GlanceSettings.shared
+        return isUsingBuiltInDisplay()
+            ? (settings.builtInDisplayCameraID ?? settings.defaultCameraID)
+            : (settings.externalDisplayCameraID ?? settings.defaultCameraID)
     }
 
-    /// Display-specific override, then flat default, then the best usable camera. A preference pointing at a camera that
-    /// can't deliver frames right now (lid closed, iPhone out of range, webcam unplugged) falls through rather than
-    /// opening a dead device.
-    static func resolvedDevice(among discoveredIDs: [String]? = nil) -> AVCaptureDevice? {
-        let settings = GlanceSettings.shared
-        let onBuiltInDisplay = isUsingBuiltInDisplay()
-        let preferredIDs = onBuiltInDisplay
-            ? [settings.builtInDisplayCameraID, settings.defaultCameraID]
-            : [settings.externalDisplayCameraID, settings.defaultCameraID]
+    /// The device to open for capture. Discovers off the main thread first so a camera plugged in since the last
+    /// discovery (or one that re-enumerated after wake or a USB infrared capture) is found, and `lastKnownDevices` stays
+    /// current. Nil when the picked camera is absent — never a different one.
+    static func resolveDeviceForCapture() async -> AVCaptureDevice? {
+        device(preferredID: preferredID, among: await loadAvailableDevices().map(\.id))
+    }
 
-        for case let id? in preferredIDs {
-            if let device = AVCaptureDevice(uniqueID: id), isUsable(device) {
-                return device
-            }
-        }
-        return fallbackDevice(onBuiltInDisplay: onBuiltInDisplay, among: discoveredIDs)
+    /// The same camera again, once it's back and can deliver frames — for restarting a capture that stalled.
+    static func reopenableDevice(id: String) async -> AVCaptureDevice? {
+        device(preferredID: id, among: await loadAvailableDevices().map(\.id))
+    }
+
+    /// A saved choice must not silently fall back to a different camera while USB IR capture temporarily removes the
+    /// selected BRIO from macOS, or because it is unplugged or suspended: absent means unavailable. Only "System default"
+    /// (nil) picks a camera on its own.
+    static func device(preferredID: String?, among discoveredIDs: [String]? = nil) -> AVCaptureDevice? {
+        let ids = discoveredIDs ?? availableDevices().map(\.id)
+        guard let preferredID else { return fallbackDevice(among: ids) }
+        guard ids.contains(preferredID), let device = AVCaptureDevice(uniqueID: preferredID), isUsable(device) else { return nil }
+        return device
     }
 
     /// The camera used when no preference applies. Prefers the one that sits with the display in use: the built-in
     /// camera on the built-in display, otherwise a webcam. Continuity Camera comes last since the iPhone can come and go.
-    static func fallbackDevice(
-        onBuiltInDisplay: Bool = isUsingBuiltInDisplay(),
-        among discoveredIDs: [String]? = nil
-    ) -> AVCaptureDevice? {
-        let ids = discoveredIDs ?? lastKnownDevices.map(\.id)
-        var candidates = ids.compactMap { AVCaptureDevice(uniqueID: $0) }.filter(isUsable)
-        if candidates.isEmpty {
-            // Nothing discovered yet (e.g. a synchronous caller before any discovery ran).
-            candidates = [
-                AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .unspecified),
-                AVCaptureDevice.default(for: .video),
-            ].compactMap { $0 }.filter(isUsable)
-        }
-
-        func first(_ type: AVCaptureDevice.DeviceType) -> AVCaptureDevice? {
-            candidates.first { $0.deviceType == type }
-        }
-        let builtIn = first(.builtInWideAngleCamera)
-        let external = first(.external)
-        let continuity = first(.continuityCamera)
-        let ordered = onBuiltInDisplay ? [builtIn, external, continuity] : [external, builtIn, continuity]
+    private static func fallbackDevice(among ids: [String]) -> AVCaptureDevice? {
+        let candidates = ids.compactMap { AVCaptureDevice(uniqueID: $0) }.filter(isUsable)
+        let continuity = candidates.first(where: isContinuity)
+        let fixed = candidates.filter { !isContinuity($0) }
+        let builtIn = fixed.first { $0.deviceType == .builtInWideAngleCamera }
+        let external = fixed.first { $0.deviceType == .external }
+        let ordered = isUsingBuiltInDisplay() ? [builtIn, external, continuity] : [external, builtIn, continuity]
         return ordered.lazy.compactMap { $0 }.first ?? candidates.first
     }
 }

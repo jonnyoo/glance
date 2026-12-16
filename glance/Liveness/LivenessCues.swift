@@ -288,9 +288,11 @@ nonisolated enum LivenessCues {
     /// white collar is also one tight bright blob, and must never count.
     nonisolated static func glossGlare(_ frame: LivenessFrame?) -> CueReading {
         guard let glare = frame?.glare else { return .none }
-        let fractionScore = ramp(glare.specularFraction, floor: 0.01, ceiling: 0.08)
-        let clusterFactor = ramp(glare.specularClusterRatio, floor: 0.3, ceiling: 1.0)
-        let specularLevel = fractionScore * (0.3 + 0.7 * clusterFactor)
+        // The oval and the full facial outline can disagree near the hairline and jaw; the worse one decides.
+        let specularLevel = max(
+            specularGlare(fraction: glare.specularFraction, clusterRatio: glare.specularClusterRatio),
+            specularGlare(fraction: glare.outlineSpecularFraction, clusterRatio: glare.outlineClusterRatio)
+        )
         // A reflected screen on glass is a tinted veil that never clips to white, so the specular reading
         // above misses it; one sizeable connected sheen region catches it. Already blob-based, so no cluster term.
         let sheenLevel = ramp(glare.sheenBlobFraction, floor: sheenBlobFloor, ceiling: sheenBlobCeiling)
@@ -299,6 +301,10 @@ nonisolated enum LivenessCues {
         // glare blob from a bright patch; ramps to full trust by ~130px.
         let confidence = ramp(Float(glare.cropPixelWidth), floor: 50, ceiling: 130)
         return CueReading(level: level, confidence: confidence)
+    }
+
+    nonisolated private static func specularGlare(fraction: Float, clusterRatio: Float) -> Float {
+        ramp(fraction, floor: 0.01, ceiling: 0.08) * (0.3 + 0.7 * ramp(clusterRatio, floor: 0.3, ceiling: 1.0))
     }
 
     /// Largest sheen region, as a share of the face, where the sheen reading starts and saturates. Skin's own

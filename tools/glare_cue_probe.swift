@@ -25,7 +25,7 @@
 //
 //  Each argument is a path to an already-cropped-around-the-face image —
 //  crop by hand (or point it at frames saved from Face Lab) to roughly
-//  match what `CameraManager.renderCrop` hands the real extractor: a
+//  match what `CameraManager.renderFaceCrop` hands the real extractor: a
 //  native-resolution crop with a little margin around the face, not the
 //  full camera frame. Pass a live sample and a spoof sample side by side:
 //  the `cue level` row is the number `LivenessTuning.glossLevel` is
@@ -64,7 +64,7 @@ struct GlareCueProbe {
                 print("Skipping \(path): couldn't load as an image.")
                 continue
             }
-            // No landmarks offline: assume the face is centered with renderCrop's ~1.3x margin around it.
+            // No landmarks offline: assume the face is centered with renderFaceCrop's ~1.3x margin around it.
             let mask = GlareFaceMask.wholeCrop(width: image.width, height: image.height)
             guard let (sample, overlay) = GlareCueExtractor.analyze(
                 faceCrop: image, mask: mask, renderOverlay: overlayDirectory != nil
