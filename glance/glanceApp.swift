@@ -129,7 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         if GlanceSettings.shared.hasCompletedOnboarding {
             if GlanceSettings.shared.hasAcknowledgedSecurityNotice {
                 startUpdaterIfNeeded()
-                promptToUnlockSessionAtLaunch()
+                unlockSessionAtLaunch()
             } else {
                 // Upgraded from a version before the notice existed — show it once, standalone.
                 presentPostUpdateSecurityNotice()
@@ -371,7 +371,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         guard NotchOverlayController.shared.phase != .onboarding else { return }
         OnboardingController.startPostUpdateNotice { [weak self] in
             self?.startUpdaterIfNeeded()
-            self?.promptToUnlockSessionAtLaunch()
+            self?.unlockSessionAtLaunch()
+        }
+    }
+
+    /// Unlocks silently if the user opted in on the Password page, and only otherwise asks. Observers of
+    /// `secureCredentialSessionDidChange` reload the face store and menu bar on success.
+    private func unlockSessionAtLaunch() {
+        Task { [weak self] in
+            await self?.environment.pocController.unlockSessionAtLaunch(orPrompt: { [weak self] in
+                self?.promptToUnlockSessionAtLaunch()
+            })
         }
     }
 

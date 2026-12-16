@@ -105,6 +105,18 @@ struct PasswordSettingsPage: View {
 
                 SettingsGroupDivider()
 
+                SettingsRowContent(
+                    title: "Turn on at login",
+                    info: "Glance turns itself on when it opens, so you don't need Touch ID or your password after every login. Logging in to macOS becomes the only check. If it turns off when idle, or you turn it off, it stays off until the next login."
+                ) {
+                    GlanceToggle(isOn: Binding(
+                        get: { pocController.unlocksAtLogin },
+                        set: setUnlockAtLogin
+                    ))
+                }
+
+                SettingsGroupDivider()
+
                 SettingsRowContent(title: "Change password") {
                     SettingsPrimaryButton(title: "Change", compact: true) {
                         OnboardingController.startPasswordOnly()
@@ -136,6 +148,15 @@ struct PasswordSettingsPage: View {
             // it now rather than leaving Your Face stuck showing "locked".
             FaceEnrollmentStore.shared.reloadIfUnlocked()
             isUnlocking = false
+        }
+    }
+
+    private func setUnlockAtLogin(_ enabled: Bool) {
+        do {
+            try pocController.setUnlockAtLogin(enabled)
+            statusMessage = nil
+        } catch {
+            statusMessage = "Couldn't change turn on at login: \(error.localizedDescription)"
         }
     }
 
