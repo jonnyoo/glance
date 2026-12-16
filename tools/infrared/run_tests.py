@@ -17,10 +17,10 @@ cases = {
     "trigger": ["glance/LockTriggerRetry.swift", TESTS + "trigger_selftest.swift"],
     "launch-unlock": ["glance/LaunchSessionUnlock.swift", TESTS + "launch_unlock_selftest.swift"],
     "liveness": ["glance/Liveness/" + name + ".swift" for name in
-                 ("LandmarkGeometry", "GeometryLiveness", "GlareCue", "LivenessCues", "LivenessScoring", "LivenessAnalyzer")]
+                 ("LandmarkGeometry", "GeometryLiveness", "GlareCue", "GlareCueExtractor", "LivenessCues", "LivenessScoring", "LivenessAnalyzer")]
                  + ["tools/liveness_selftest.swift"],
 }
-cases["glare-crop"] = ["glance/CameraManager.swift", "glance/Liveness/GlareCueExtractor.swift", "glance/Liveness/GlareFaceRegion.swift"] + cases["liveness"][:-1] + [TESTS + "glare_crop_selftest.swift"]
+cases["glare-crop"] = ["glance/CameraManager.swift", "glance/Liveness/GlareFaceRegion.swift"] + cases["liveness"][:-1] + [TESTS + "glare_crop_selftest.swift"]
 
 with tempfile.TemporaryDirectory(prefix="glance-ir-tests-") as output:
     for name, sources in cases.items():

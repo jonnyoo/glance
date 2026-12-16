@@ -19,6 +19,11 @@ import CoreGraphics
             fatalError("Denied authorization must fail")
         } catch KeystrokeError.authorizationExpired {}
         precondition(events.isEmpty)
+        do {
+            try await KeystrokeInjector.typeAndReturn(Data("test".utf8), canContinue: { false }, accessibilityCheck: { true }, postEvent: record)
+            fatalError("A dismissed lock screen must stop typing")
+        } catch KeystrokeError.lockScreenDismissed {}
+        precondition(events.isEmpty)
         try await KeystrokeInjector.typeAndReturn(Data("abc".utf8), accessibilityCheck: { true }, postEvent: record)
         precondition(events.filter { $0.0 == .keyDown && $0.1 == 0 }.count == 3)
         precondition(events.filter { $0.0 == .keyDown && $0.1 == 0x24 }.count == 1)
@@ -33,6 +38,19 @@ import CoreGraphics
         } catch KeystrokeError.authorizationExpired {}
         precondition(events.filter { $0.0 == .keyDown && $0.1 == 0 }.count == 1)
         precondition(events.filter { $0.0 == .keyUp && $0.1 == 0 }.count == 1)
+        precondition(!events.contains { $0.1 == 0x24 })
+        // Same boundary, but the lock screen goes away instead.
+        events = []
+        var lockScreenUp = true
+        do {
+            try await KeystrokeInjector.typeAndReturn(Data("abc".utf8), canContinue: { lockScreenUp }, accessibilityCheck: { true }) { event in
+                record(event)
+                if event.type == .keyDown && event.getIntegerValueField(.keyboardEventKeycode) == 0 { lockScreenUp = false }
+            }
+            fatalError("A dismissed lock screen must stop typing")
+        } catch KeystrokeError.lockScreenDismissed {}
+        precondition(events.filter { $0.0 == .keyDown && $0.1 == 0 }.count == 1)
+        precondition(events.filter { $0.0 == .keyDown }.count == events.filter { $0.0 == .keyUp }.count)
         precondition(!events.contains { $0.1 == 0x24 })
         events = []
         var operation: Task<Void, Error>?

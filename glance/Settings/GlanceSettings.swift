@@ -116,6 +116,9 @@ final class GlanceSettings {
         static let faceDetectionSeconds = "GlanceSettings.faceDetectionSeconds"
         static let autoRetryOnce = "GlanceSettings.autoRetryOnce"
         static let hapticFeedbackEnabled = "GlanceSettings.hapticFeedbackEnabled"
+        static let playUnlockSound = "GlanceSettings.playUnlockSound"
+        static let edgeLightEnabled = "GlanceSettings.edgeLightEnabled"
+        static let edgeLightSensitivity = "GlanceSettings.edgeLightSensitivity"
         static let showsInMenuBar = "GlanceSettings.showsInMenuBar"
         static let preferredDisplayID = "GlanceSettings.preferredDisplayID"
         static let preferredDisplayName = "GlanceSettings.preferredDisplayName"
@@ -126,7 +129,12 @@ final class GlanceSettings {
         static let externalDisplayCameraID = "GlanceSettings.externalDisplayCameraID"
         static let hasCompletedOnboarding = "GlanceSettings.hasCompletedOnboarding"
         static let onboardingResumeStep = "GlanceSettings.onboardingResumeStep"
+        static let onboardingSavedFaceID = "GlanceSettings.onboardingSavedFaceID"
         static let hasAcknowledgedSecurityNotice = "GlanceSettings.hasAcknowledgedSecurityNotice"
+        static let placesEnabled = "GlanceSettings.placesEnabled"
+        static let trustedNetworks = "GlanceSettings.trustedNetworks"
+        static let trustedLocations = "GlanceSettings.trustedLocations"
+        static let placesShowsLockScreenNotice = "GlanceSettings.placesShowsLockScreenNotice"
     }
 
     @ObservationIgnored private let defaults = UserDefaults.standard
@@ -214,6 +222,17 @@ final class GlanceSettings {
     var hapticFeedbackEnabled: Bool {
         didSet { defaults.set(hapticFeedbackEnabled, forKey: Key.hapticFeedbackEnabled) }
     }
+    /// Chime on a successful face unlock — see `UnlockSound`.
+    var playUnlockSound: Bool {
+        didSet { defaults.set(playUnlockSound, forKey: Key.playUnlockSound) }
+    }
+    /// Lights the screen edges during a scan when the camera image is too dark — see `EdgeLightController`.
+    var edgeLightEnabled: Bool {
+        didSet { defaults.set(edgeLightEnabled, forKey: Key.edgeLightEnabled) }
+    }
+    var edgeLightSensitivity: EdgeLightSensitivity {
+        didSet { defaults.set(edgeLightSensitivity.rawValue, forKey: Key.edgeLightSensitivity) }
+    }
     /// Hiding the status item does not quit Glance; a relaunch still routes
     /// through `AppDelegate.applicationShouldHandleReopen` to show Settings.
     var showsInMenuBar: Bool {
@@ -276,6 +295,12 @@ final class GlanceSettings {
     var onboardingResumeStep: OnboardingStep? {
         didSet { defaults.set(onboardingResumeStep?.rawValue, forKey: Key.onboardingResumeStep) }
     }
+    /// The face an unfinished first-run onboarding already saved (it's committed at the
+    /// password step, before liveness). A relaunched flow that re-enrolls overwrites this
+    /// identity instead of adding a second one. Cleared when onboarding completes.
+    var onboardingSavedFaceID: UUID? {
+        didSet { defaults.set(onboardingSavedFaceID?.uuidString, forKey: Key.onboardingSavedFaceID) }
+    }
     /// Gates the one-time post-update notice for users who completed onboarding before the
     /// security-disclaimer step existed. Set alongside `hasCompletedOnboarding` for anyone
     /// finishing normal onboarding (which now includes that step), and separately by
@@ -286,6 +311,32 @@ final class GlanceSettings {
         didSet { defaults.set(hasAcknowledgedSecurityNotice, forKey: Key.hasAcknowledgedSecurityNotice) }
     }
 
+    /// Places: when on, Face Unlock only runs on a trusted network or at a trusted location — see `PlacesMonitor`.
+    var placesEnabled: Bool {
+        didSet { defaults.set(placesEnabled, forKey: Key.placesEnabled) }
+    }
+    var trustedNetworks: [TrustedNetwork] {
+        didSet { Self.store(trustedNetworks, forKey: Key.trustedNetworks, in: defaults) }
+    }
+    var trustedLocations: [TrustedLocation] {
+        didSet { Self.store(trustedLocations, forKey: Key.trustedLocations, in: defaults) }
+    }
+    /// While Places has Glance paused, the lock screen still shows the notch — minimal style, Glance mark on the left and
+    /// a location arrow that crosses itself out on the right — instead of nothing. See `NotchOverlayController.armPlacesNotice()`.
+    var placesShowsLockScreenNotice: Bool {
+        didSet { defaults.set(placesShowsLockScreenNotice, forKey: Key.placesShowsLockScreenNotice) }
+    }
+
+    private static func store<T: Encodable>(_ value: T, forKey key: String, in defaults: UserDefaults) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        defaults.set(data, forKey: key)
+    }
+
+    private static func load<T: Decodable>(_ type: T.Type, forKey key: String, in defaults: UserDefaults) -> T? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
     private init() {
         // Enabled by default — onboarding already enrolled a face and set a
         // password specifically to use Face Unlock.
@@ -293,7 +344,7 @@ final class GlanceSettings {
         infraredThreshold = defaults.object(forKey: Key.infraredThreshold) as? Double ?? InfraredUnlockPolicy.defaultThreshold
         isFaceUnlockEnabled = defaults.object(forKey: Key.isFaceUnlockEnabled) as? Bool ?? true
         // Matches `MatchConfidenceLevel.standard` — see RecognitionSettingsPage.swift.
-        matchThreshold = defaults.object(forKey: Key.matchThreshold) as? Float ?? 0.66
+        matchThreshold = defaults.object(forKey: Key.matchThreshold) as? Float ?? 0.63
         livenessChecksEnabled = defaults.object(forKey: Key.livenessChecksEnabled) as? Bool ?? true
         // Light by default — Heavy requires a blink/pose/depth signal a
         // still, non-blinking user may never produce, while Light still
@@ -335,6 +386,12 @@ final class GlanceSettings {
             ?? 5
         autoRetryOnce = defaults.object(forKey: Key.autoRetryOnce) as? Bool ?? false
         hapticFeedbackEnabled = defaults.object(forKey: Key.hapticFeedbackEnabled) as? Bool ?? true
+        // Off by default: an audible chime on the lock screen is opt-in.
+        playUnlockSound = defaults.object(forKey: Key.playUnlockSound) as? Bool ?? false
+        // On by default: it only ever appears mid-scan in a room too dark to recognise a face anyway.
+        edgeLightEnabled = defaults.object(forKey: Key.edgeLightEnabled) as? Bool ?? true
+        edgeLightSensitivity = (defaults.object(forKey: Key.edgeLightSensitivity) as? Int)
+            .flatMap(EdgeLightSensitivity.init(rawValue:)) ?? .standard
         // Keep the icon available for existing and new installs unless the
         // user explicitly opts into the background-only mode.
         showsInMenuBar = defaults.object(forKey: Key.showsInMenuBar) as? Bool ?? true
@@ -352,6 +409,15 @@ final class GlanceSettings {
         hasCompletedOnboarding = defaults.object(forKey: Key.hasCompletedOnboarding) as? Bool ?? false
         onboardingResumeStep = defaults.string(forKey: Key.onboardingResumeStep)
             .flatMap(OnboardingStep.init(rawValue:))
+        onboardingSavedFaceID = defaults.string(forKey: Key.onboardingSavedFaceID)
+            .flatMap(UUID.init(uuidString:))
         hasAcknowledgedSecurityNotice = defaults.object(forKey: Key.hasAcknowledgedSecurityNotice) as? Bool ?? false
+
+        // Off by default: Places only ever narrows where Glance runs, and needs Location access the user grants from its page.
+        placesEnabled = defaults.object(forKey: Key.placesEnabled) as? Bool ?? false
+        trustedNetworks = Self.load([TrustedNetwork].self, forKey: Key.trustedNetworks, in: defaults) ?? []
+        trustedLocations = Self.load([TrustedLocation].self, forKey: Key.trustedLocations, in: defaults) ?? []
+        // Off by default: opt-in from the Places page.
+        placesShowsLockScreenNotice = defaults.object(forKey: Key.placesShowsLockScreenNotice) as? Bool ?? false
     }
 }

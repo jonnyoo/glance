@@ -9,6 +9,7 @@ import Foundation
 import AppKit
 import CoreGraphics
 import Observation
+import os
 
 /// Which signal most recently fired — `withObservationTracking`'s `onChange` doesn't say which property changed, so observers
 /// read this alongside the monotonic `eventCount` to tell events apart.
@@ -72,9 +73,22 @@ final class LockMonitor {
             object: nil,
             queue: .main
         ) { [weak self] _ in
+            // Bumped first and unconditionally: an injection in flight on another thread reads this to stop typing.
+            LockScreenGuard.noteUnlock()
             self?.isScreenLocked = false
             self?.record(.screenUnlocked)
         })
+        // Sent 13–24 ms *before* `screenIsUnlocked` during an unlock (loginwindow logs), so an in-flight injection stops sooner.
+        // Stop signals only; they never drive `isScreenLocked` or arm anything.
+        for name in ["com.apple.screenLockUIIsHidden", "com.apple.shieldWindowLowered"] {
+            distributedObservers.append(distributed.addObserver(
+                forName: Notification.Name(name),
+                object: nil,
+                queue: nil
+            ) { _ in
+                LockScreenGuard.noteUnlock()
+            })
+        }
         // Observing the key press that dismissed the screensaver isn't possible — Secure Event Input suppresses keyboard taps
         // on the lock screen regardless of Accessibility trust — so this notification stands in for it.
         distributedObservers.append(distributed.addObserver(
@@ -128,5 +142,33 @@ final class LockMonitor {
             return false
         }
         return (dict["CGSSessionScreenIsLocked"] as? Bool) ?? false
+    }
+}
+
+/// Answers "is the lock screen still up?" while a password is being typed, from two independent signals:
+/// - `CGSSessionScreenIsLocked`: authoritative, but lags a real unlock by a beat (like it lags wake — see the settle delay in
+///   `FaceUnlockCoordinator.observeLockAndWakeEvents`).
+/// - `com.apple.screenIsUnlocked`: arrives immediately, but is spoofable and can be missed while the process is suspended.
+/// The notification is only ever a stop signal, never a go-ahead, so a missed one can't block a legitimate unlock and a
+/// spoofed one can only cancel an injection.
+nonisolated struct LockScreenGuard: Sendable {
+    /// Bumped on every unlock notification; a guard is spent once this moves past the value it started with.
+    private static let unlockCount = OSAllocatedUnfairLock(initialState: UInt64(0))
+
+    private let unlockCountAtStart: UInt64
+
+    static func noteUnlock() {
+        unlockCount.withLock { $0 &+= 1 }
+    }
+
+    /// Take this before the first keystroke and hold it for the whole injection.
+    static func begin() -> LockScreenGuard {
+        LockScreenGuard(unlockCountAtStart: unlockCount.withLock { $0 })
+    }
+
+    /// Cheap (one lock read plus one WindowServer call), so it's safe to ask before every key-down.
+    func isStillLocked() -> Bool {
+        guard Self.unlockCount.withLock({ $0 }) == unlockCountAtStart else { return false }
+        return LockMonitor.isScreenActuallyLocked()
     }
 }

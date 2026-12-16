@@ -26,8 +26,10 @@ struct PasswordSettingsPage: View {
         case unlocked
     }
 
+    /// Unreadable data counts as locked even with no password blob (e.g. only the face store survived a migration):
+    /// "Set password" would fail on the missing session key, while the locked state's Turn on leads to Clear all data.
     private var pageState: PageState {
-        guard pocController.hasStoredPassword else { return .noPassword }
+        guard pocController.hasStoredPassword || pocController.hasUnreadableData else { return .noPassword }
         return isSessionUnlocked ? .unlocked : .locked
     }
 
@@ -75,14 +77,7 @@ struct PasswordSettingsPage: View {
     // MARK: - Locked
 
     private var lockedState: some View {
-        SettingsEmptyStateView(
-            icon: "lock.fill",
-            message: "Session locked",
-            buttonTitle: isUnlocking ? "Authenticating…" : "Unlock session",
-            isButtonEnabled: !isUnlocking,
-            caption: sessionError,
-            action: unlock
-        )
+        GlanceOffStateView(isUnlocking: isUnlocking, error: sessionError, action: unlock)
     }
 
     // MARK: - Unlocked
@@ -99,7 +94,7 @@ struct PasswordSettingsPage: View {
                 SettingsGroupDivider()
 
                 SettingsSteppedSliderRowContent(
-                    title: "Auto lock session",
+                    title: "Turn off when idle",
                     valueLabel: settings.autoLockInterval.title,
                     index: Binding(
                         get: { settings.autoLockInterval.sliderIndex },

@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "CreditAlcove.png",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

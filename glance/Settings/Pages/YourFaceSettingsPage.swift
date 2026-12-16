@@ -98,14 +98,7 @@ struct YourFaceSettingsPage: View {
     // MARK: - Locked
 
     private var lockedState: some View {
-        SettingsEmptyStateView(
-            icon: "lock.fill",
-            message: "Session locked",
-            buttonTitle: isUnlocking ? "Authenticating…" : "Unlock session",
-            isButtonEnabled: !isUnlocking,
-            caption: sessionError,
-            action: unlock
-        )
+        GlanceOffStateView(isUnlocking: isUnlocking, error: sessionError, action: unlock)
     }
 
     // MARK: - Unreadable
@@ -262,7 +255,7 @@ struct YourFaceSettingsPage: View {
         Task {
             do {
                 try await Task.detached(priority: .userInitiated) {
-                    try SecureCredentialManager.unlockSession(reason: "Authenticate to view your enrolled face")
+                    try await SecureCredentialManager.unlockSession(reason: "Authenticate to view your enrolled face")
                 }.value
                 store.reloadIfUnlocked()
             } catch {

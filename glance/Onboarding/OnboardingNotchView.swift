@@ -30,6 +30,12 @@ struct OnboardingNotchView: View {
                 NameStepView(controller: controller)
             case .password:
                 PasswordStepView(controller: controller)
+            case .liveness:
+                LivenessStepView(controller: controller)
+            case .animationStyle:
+                AnimationStyleStepView(controller: controller)
+            case .triggers:
+                TriggersStepView(controller: controller)
             case .complete:
                 CompleteStepView()
             }

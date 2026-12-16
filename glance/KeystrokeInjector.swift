@@ -2,10 +2,10 @@
 //  KeystrokeInjector.swift
 //  glance
 //
-//  Synthesizes keystrokes via CGEvent, posted at the HID tap so they reach the lock screen's secure text field.
+//  Synthesizes keystrokes via CGEvent, posted directly to loginwindow so they can only ever reach the lock screen's password field.
 //
 
-import Foundation
+import AppKit
 import ApplicationServices
 import CoreGraphics
 
@@ -13,6 +13,10 @@ enum KeystrokeError: LocalizedError {
     case accessibilityNotGranted
     case authorizationExpired
     case eventCreationFailed
+    /// The lock screen went away mid-injection, so the remaining keystrokes would have landed in a desktop app instead.
+    case lockScreenDismissed
+    /// Couldn't find this session's loginwindow to send the keystrokes to.
+    case loginWindowNotFound
 
     var errorDescription: String? {
         switch self {
@@ -22,6 +26,10 @@ enum KeystrokeError: LocalizedError {
             return "Unlock authorization expired."
         case .eventCreationFailed:
             return "Couldn't create CGEvent for keystroke."
+        case .lockScreenDismissed:
+            return "Lock screen dismissed mid-injection — stopped typing."
+        case .loginWindowNotFound:
+            return "Couldn't find loginwindow to type the password into."
         }
     }
 }
@@ -46,20 +54,42 @@ enum KeystrokeInjector {
         return AXIsProcessTrustedWithOptions(options)
     }
 
-    /// Types the UTF-8 bytes into whatever has keyboard focus, then presses Return. Takes `Data` rather than `String` so the
-    /// caller can hold the plaintext as a zero-able buffer; the brief internal `String` decode is scoped to this call.
-    @MainActor static func typeAndReturn(_ passwordBytes: Data, stillAuthorized: @MainActor () -> Bool = { true },
+    /// Types the UTF-8 bytes into the lock screen's password field, then presses Return. Takes `Data` rather than `String` so
+    /// the caller can hold the plaintext as a zero-able buffer; the brief internal `String` decode is scoped to this call.
+    ///
+    /// Events go straight to loginwindow (`postToPid`), not the HID tap. A HID-tap event goes to whatever has focus when it's
+    /// *delivered*, and on a Touch ID unlock loginwindow hands focus to the previous app ~12 ms after `screenIsUnlocked`
+    /// (measured from loginwindow's own logs), so no amount of checking could close that race. Sent to loginwindow, a key
+    /// that arrives after the lock screen is gone has nowhere to land but a process with no text field.
+    ///
+    /// `canContinue` (is the lock screen still up?) and `stillAuthorized` (is this unlock still allowed?) are both asked before
+    /// every key-down, the Return included, and anything already pressed is released before this throws.
+    /// `postEvent` replaces the destination, for tests only.
+    @MainActor static func typeAndReturn(_ passwordBytes: Data, canContinue: @MainActor () -> Bool = { true },
+                                        stillAuthorized: @MainActor () -> Bool = { true },
                                         accessibilityCheck: () -> Bool = { KeystrokeInjector.isAccessibilityTrusted() },
-                                        postEvent: (CGEvent) -> Void = { $0.post(tap: .cghidEventTap) }) async throws {
+                                        postEvent: ((CGEvent) -> Void)? = nil) async throws {
         guard accessibilityCheck() else { throw KeystrokeError.accessibilityNotGranted }
+        let post: (CGEvent) -> Void
+        if let postEvent {
+            post = postEvent
+        } else {
+            // Fail closed: falling back to the HID tap would reopen the leak this exists to prevent.
+            guard let pid = loginWindowProcessID() else { throw KeystrokeError.loginWindowNotFound }
+            post = { $0.postToPid(pid) }
+        }
         guard let text = String(data: passwordBytes, encoding: .utf8) else { throw KeystrokeError.eventCreationFailed }
-        let source = CGEventSource(stateID: .hidSystemState)
-        guard stillAuthorized() else { throw KeystrokeError.authorizationExpired }
-        try await postKey(0x7C, flags: .maskCommand, source: source, authorized: stillAuthorized, post: postEvent)
-        guard stillAuthorized() else { throw KeystrokeError.authorizationExpired }
-        try await postKey(0x33, flags: .maskCommand, source: source, authorized: stillAuthorized, post: postEvent)
-        for char in text {
+        func authorize() throws {
+            guard canContinue() else { throw KeystrokeError.lockScreenDismissed }
             guard stillAuthorized() else { throw KeystrokeError.authorizationExpired }
+        }
+        let source = CGEventSource(stateID: .hidSystemState)
+        // ⌘→ then ⌘⌫ wipes anything already typed into the field (e.g. a stray keypress) so it isn't prepended to the
+        // password. Both are positional keys, so this works on every keyboard layout — unlike ⌘A, whose "A" moves.
+        try await postKey(0x7C, flags: .maskCommand, source: source, authorize: authorize, post: post)
+        try await postKey(0x33, flags: .maskCommand, source: source, authorize: authorize, post: post)
+        for char in text {
+            try authorize()
             let utf16 = Array(String(char).utf16)
             guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
                   let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false) else {
@@ -71,16 +101,21 @@ enum KeystrokeInjector {
                     up.keyboardSetUnicodeString(stringLength: buffer.count, unicodeString: base)
                 }
             }
-            try await postPair(down: down, up: up, pause: characterPause, authorized: stillAuthorized, post: postEvent)
+            try await postPair(down: down, up: up, pause: characterPause, authorize: authorize, post: post)
         }
-        guard stillAuthorized() else { throw KeystrokeError.authorizationExpired }
-        try await postKey(0x24, source: source, finishesSubmission: true, authorized: stillAuthorized, post: postEvent)
+        try await postKey(0x24, source: source, finishesSubmission: true, authorize: authorize, post: post)
+    }
+
+    /// This login session's loginwindow, which owns the lock screen UI. `runningApplications` only lists the current GUI
+    /// session, so with Fast User Switching this can't pick another user's loginwindow.
+    nonisolated static func loginWindowProcessID() -> pid_t? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.loginwindow").first?.processIdentifier
     }
 
     @MainActor private static func postPair(down: CGEvent, up: CGEvent, pause: Duration,
-                                           finishesSubmission: Bool = false, authorized: () -> Bool, post: (CGEvent) -> Void) async throws {
+                                           finishesSubmission: Bool = false, authorize: () throws -> Void, post: (CGEvent) -> Void) async throws {
         try Task.checkCancellation()
-        guard authorized() else { throw KeystrokeError.authorizationExpired }
+        try authorize()
         post(down)
         // Always release a posted key even if cancellation interrupts the delay.
         var released = false
@@ -100,9 +135,9 @@ enum KeystrokeInjector {
     }
 
     @MainActor private static func postKey(_ key: CGKeyCode, flags: CGEventFlags = [], source: CGEventSource?,
-                                          finishesSubmission: Bool = false, authorized: () -> Bool, post: (CGEvent) -> Void) async throws {
+                                          finishesSubmission: Bool = false, authorize: () throws -> Void, post: (CGEvent) -> Void) async throws {
         try Task.checkCancellation()
-        guard authorized() else { throw KeystrokeError.authorizationExpired }
+        try authorize()
         var commandUp: CGEvent?
         if flags.contains(.maskCommand) {
             guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0x37, keyDown: true),
@@ -122,6 +157,6 @@ enum KeystrokeInjector {
         }
         down.flags = flags; up.flags = flags
         try await postPair(down: down, up: up, pause: controlPause, finishesSubmission: finishesSubmission,
-                           authorized: authorized, post: post)
+                           authorize: authorize, post: post)
     }
 }

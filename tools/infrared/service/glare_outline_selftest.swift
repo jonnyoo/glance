@@ -72,7 +72,8 @@ nonisolated struct FaceRecognitionResult {
             let result = FaceRecognitionResult(face: face, alignmentTier: aligned.tier)
             let crop = CameraManager.renderCrop(from: frame, imageRect: face.boundingBox)
             let current = LivenessFeatureExtractor.extract(
-              from: result, frame: frame.image, faceCrop: crop, timestamp: timestamp)
+              from: result, frame: frame.image,
+              faceCrop: CameraManager.renderFaceCrop(from: frame, imageRect: face.boundingBox), timestamp: timestamp)
             if quality {
               output.append(
                 LivenessFrame(

@@ -4,7 +4,8 @@ import AVFoundation
 import CoreImage
 
 @MainActor enum CameraDeviceCatalog {
-    static func resolvedDevice() -> AVCaptureDevice? { nil }
+    static func resolveDeviceForCapture() async -> AVCaptureDevice? { nil }
+    static func reopenableDevice(id: String) async -> AVCaptureDevice? { nil }
 }
 
 @main struct GlareCropSelfTest {
@@ -66,6 +67,19 @@ import CoreImage
             precondition(cue(masked).level >= cue(original).level && cue(masked).level >= LivenessTuning.default.glossLevel,
                 "Forehead, cheek and chin glare must remain at least as strong at the unchanged rejection threshold")
         }
+        // The glare cue's padded crop must map back onto the same face pixels.
+        let paddedFrame = CGContext(data: nil, width: 640, height: 480, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
+        let padded = CameraManager.renderFaceCrop(from: CameraFrame(id: 1, capturedAt: .now, image: paddedFrame,
+            source: CIImage(cgImage: paddedFrame), sourceSize: CGSize(width: 640, height: 480)), imageRect: face)!
+        precondition(padded.workingRect == face.insetBy(dx: -24, dy: -24))
+        precondition(padded.cropRect(fromWorking: face) == CGRect(x: 24, y: 24, width: 160, height: 160))
+        // Glare the face oval misses but the outline sees must still deny on its own.
+        var outlineOnly = GlareSample(cropPixelWidth: 200, specularFraction: 0, specularClusterRatio: 0)
+        precondition(cue(outlineOnly).level == 0)
+        outlineOnly.outlineSpecularFraction = facial.specularFraction
+        outlineOnly.outlineClusterRatio = facial.specularClusterRatio
+        precondition(cue(outlineOnly).level == cue(facial).level)
         let degenerate = Array(repeating: CGPoint(x: 0.5, y: 0.5), count: 5)
         precondition(GlareCueExtractor.regionMask(degenerate, width: 200, height: 200) == nil)
         precondition(GlareCueExtractor.regionMask([CGPoint(x: CGFloat.nan, y: 0)] + Array(region.dropFirst()), width: 200, height: 200) == nil)

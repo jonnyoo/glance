@@ -13,7 +13,7 @@
 	<key>SUEnableInstallerLauncherService</key>
 	<false/>
 	<key>SUFeedURL</key>
-	<string>https://tryglance.app/appcast.xml</string>
+	<string>https://jonnyoo.github.io/glance-updates/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>o9uQmlzKzh7NZvFtVktVh/wqw4Ie6WshX8K8NFDweWY=</string>
 </dict>
