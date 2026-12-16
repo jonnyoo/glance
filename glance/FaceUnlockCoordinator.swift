@@ -15,6 +15,8 @@ import Observation
 @MainActor
 final class FaceUnlockCoordinator {
     private let pocController: POCController
+    /// Places gate — when it says no, Face Unlock behaves as if switched off: no notch, no camera, nothing typed.
+    let placesMonitor: PlacesMonitor
     let lockMonitor = LockMonitor()
     let camera = CameraManager()
     let pipeline = FaceRecognitionPipeline()
@@ -44,6 +46,8 @@ final class FaceUnlockCoordinator {
     private(set) var lastOutcome: String?
 
     private var hasArmedForCurrentLock = false
+    /// The current arm is the Places "paused here" notice, not a face-unlock arm — so the gate opening must replace it.
+    private var isShowingPlacesNotice = false
     /// One-shot per lock session — an auto-retry that could itself auto-retry would loop the camera for the whole lock session.
     private var hasAutoRetriedForCurrentLock = false
     private var scanTask: Task<Void, Never>?
@@ -63,13 +67,36 @@ final class FaceUnlockCoordinator {
 
     /// Reads the space key on the lock screen for the "On space" trigger; only runs while locked + opted in.
     private let spaceKeyMonitor = SpaceKeyMonitor()
+    /// The fallback treats any keyDown as space, so turn off space monitor when unlocked.
+    private var suppressSpaceMonitorUntilUnlocked = false
 
-    init(pocController: POCController) {
+    init(pocController: POCController, placesMonitor: PlacesMonitor) {
         self.pocController = pocController
+        self.placesMonitor = placesMonitor
         self.isEnabled = GlanceSettings.shared.isFaceUnlockEnabled
         self.matchThreshold = GlanceSettings.shared.matchThreshold
         spaceKeyMonitor.onSpaceKeyDown = { [weak self] in self?.handleSpaceKeyPress() }
         observeLockAndWakeEvents()
+        observePlacesGate()
+    }
+
+    /// Opening the gate while locked arms right away — that's how Glance appears once the Mac joins a trusted network after
+    /// waking somewhere new. Closing it tears down anything already showing, then re-evaluates so the Places notice (if
+    /// turned on) takes its place. Either way the one-shot arm guard is cleared, since what was armed no longer applies.
+    private func observePlacesGate() {
+        withObservationTracking {
+            _ = placesMonitor.allowsUnlock
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.observePlacesGate()
+                if !self.placesMonitor.allowsUnlock || self.isShowingPlacesNotice {
+                    self.disarmOverlay()
+                }
+                self.hasArmedForCurrentLock = false
+                self.evaluateTrigger()
+            }
+        }
     }
 
     /// Re-subscribes on every change — `withObservationTracking` only fires once per registration.
@@ -94,6 +121,7 @@ final class FaceUnlockCoordinator {
         guard LockMonitor.isScreenActuallyLocked() else {
             hasArmedForCurrentLock = false
             hasAutoRetriedForCurrentLock = false
+            suppressSpaceMonitorUntilUnlocked = false
             disarmOverlay()
             return
         }
@@ -119,6 +147,23 @@ final class FaceUnlockCoordinator {
         }
         guard SecureCredentialManager.hasStoredPassword() else {
             statusMessage = "Face unlock is on, but no password is stored yet."
+            return
+        }
+
+        // Places has Glance paused here: no camera, no scan — at most the notice. A trusted result arriving later in this
+        // lock still arms for real (see `observePlacesGate`).
+        guard placesMonitor.allowsUnlock else {
+            statusMessage = "Paused — not at a trusted place."
+            guard GlanceSettings.shared.placesShowsLockScreenNotice else { return }
+            hasArmedForCurrentLock = true
+            isShowingPlacesNotice = true
+            lastArmedAt = .now
+            Task { [weak self] in
+                // Same brief buffer past the login window's entrance as a face-unlock arm.
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard let self, self.isShowingPlacesNotice, LockMonitor.isScreenActuallyLocked() else { return }
+                NotchOverlayController.shared.armPlacesNotice()
+            }
             return
         }
 
@@ -154,6 +199,7 @@ final class FaceUnlockCoordinator {
     }
 
     private func disarmOverlay() {
+        isShowingPlacesNotice = false
         scanTask?.cancel()
         scanTask = nil
         // Bumping makes any cycle still suspended at `await camera.start()` inert, rather than resuming and re-showing the overlay.
@@ -161,6 +207,7 @@ final class FaceUnlockCoordinator {
         autoRetryTask?.cancel()
         autoRetryTask = nil
         camera.stop()
+        EdgeLightController.shared.hide()
         NotchOverlayController.shared.disarm()
         // Covers isEnabled being switched off directly, keeping "disarmed" and "not listening for space" in lockstep.
         spaceKeyMonitor.stop()
@@ -170,8 +217,10 @@ final class FaceUnlockCoordinator {
     private func updateSpaceMonitor() {
         let shouldListen = isEnabled
             && GlanceSettings.shared.unlockTriggers.contains(.onSpace)
+            && placesMonitor.allowsUnlock
             && LockMonitor.isScreenActuallyLocked()
             && SpaceKeyMonitor.hasInputMonitoringAccess()
+            && !suppressSpaceMonitorUntilUnlocked
         if shouldListen {
             spaceKeyMonitor.start()
         } else {
@@ -183,14 +232,22 @@ final class FaceUnlockCoordinator {
     private func handleSpaceKeyPress() {
         guard isEnabled,
               GlanceSettings.shared.unlockTriggers.contains(.onSpace),
+              placesMonitor.allowsUnlock,
               LockMonitor.isScreenActuallyLocked(),
               NotchGeometry.preferredScreen() != nil,
               SecureCredentialManager.isSessionUnlocked,
               SecureCredentialManager.hasStoredPassword()
         else { return }
 
-        // Already looking — swallows auto-repeat/double-presses and lets "On wake"/"On lock" override "On space" with no special-casing.
-        guard NotchOverlayController.shared.phase != .scanning else { return }
+        // Already looking or resolving — swallows auto-repeat/double-presses, lets "On wake"/"On lock"
+        // override "On space" with no special-casing, and ignores the fallback firing on password
+        // keystrokes once success/collapse has started.
+        switch NotchOverlayController.shared.phase {
+        case .scanning, .success, .collapsing, .onboarding, .placesNotice:
+            return
+        case .closed, .failure:
+            break
+        }
 
         guard showsUI else {
             // Headless: no overlay, just scan.
@@ -223,6 +280,15 @@ final class FaceUnlockCoordinator {
 
     /// Called on arm, and again whenever the overlay hover-activates.
     private func startScanCycle() {
+        guard placesMonitor.allowsUnlock else { return }
+        if showsUI {
+            switch NotchOverlayController.shared.phase {
+            case .success, .collapsing:
+                return
+            default:
+                break
+            }
+        }
         scanTask?.cancel()
         scanGeneration &+= 1
         let generation = scanGeneration
@@ -244,6 +310,7 @@ final class FaceUnlockCoordinator {
         if let error = camera.errorMessage {
             statusMessage = error
             camera.stop()
+            EdgeLightController.shared.hide()
             return
         }
 
@@ -254,6 +321,7 @@ final class FaceUnlockCoordinator {
         statusMessage = "Looking for your face…"
 
         let outcome = await observeScanWindow(
+            generation: generation,
             deadline: Date().addingTimeInterval(scanWindowDuration),
             requireOverlayScanning: showsUI
         )
@@ -262,6 +330,7 @@ final class FaceUnlockCoordinator {
         guard generation == scanGeneration else { return }
 
         camera.stop()
+        EdgeLightController.shared.hide()
 
         switch outcome {
         case .matched:
@@ -328,7 +397,7 @@ final class FaceUnlockCoordinator {
     /// liveness never fails the scan by staying undecided, it just keeps scanning until `deadline`.
     /// `requireOverlayScanning` bails early once the overlay's own timeout collapses the UI — only applied when there is an
     /// overlay, since headlessly `phase` never becomes `.scanning` at all.
-    private func observeScanWindow(deadline: Date, requireOverlayScanning: Bool) async -> ScanOutcome {
+    private func observeScanWindow(generation: Int, deadline: Date, requireOverlayScanning: Bool) async -> ScanOutcome {
         let livenessEnabled = GlanceSettings.shared.livenessChecksEnabled
         let liveness = LivenessAnalyzer()
         liveness.modeProvider = { GlanceSettings.shared.livenessMode }
@@ -344,6 +413,8 @@ final class FaceUnlockCoordinator {
         var lastFaceBoundingBox: CGRect?
         /// Cheap way to detect "no new camera frame yet" vs. "fresh frame" — without it a repeat frame would corrupt the liveness motion signal.
         var lastProcessedFrameID: UInt64?
+        /// Inherits an already-lit light from a superseded cycle rather than re-measuring a room the light itself brightened.
+        var edgeLight = EdgeLightDecider(alreadyOn: EdgeLightController.shared.isShown)
 
         while Date() < deadline, !Task.isCancelled,
               !requireOverlayScanning || NotchOverlayController.shared.phase == .scanning {
@@ -355,6 +426,16 @@ final class FaceUnlockCoordinator {
                 continue
             }
             lastProcessedFrameID = frame.id
+
+            // Measured before recognition, which fails outright in the dark — exactly when this matters.
+            if GlanceSettings.shared.edgeLightEnabled, edgeLight.wantsSample {
+                let image = frame.image
+                let luma = await Task.detached(priority: .userInitiated) { EdgeLightController.averageLuma(of: image) }.value
+                guard generation == scanGeneration else { return .noResolution }
+                if edgeLight.record(luma: luma, threshold: GlanceSettings.shared.edgeLightSensitivity.lumaThreshold) {
+                    EdgeLightController.shared.show()
+                }
+            }
 
             let pipeline = self.pipeline
             let previousBoundingBox = lastFaceBoundingBox
@@ -407,12 +488,23 @@ final class FaceUnlockCoordinator {
             }
 
             if let readyMatch, livenessConfirmed {
+                // Cancellation is cooperative, so a superseded cycle can still land a match in this iteration. Only the
+                // current cycle may type — `injectStoredPassword` also refuses a second injection, this just avoids trying.
+                guard !Task.isCancelled, generation == scanGeneration else { return .noResolution }
+                // The gate can close mid-scan (left the trusted network); never type the password after that.
+                guard placesMonitor.allowsUnlock else { return .noResolution }
                 statusMessage = "Recognized — unlocking…"
                 let livenessNote = livenessEnabled
                     ? (confirmingCue.map { "live via \($0.title)" } ?? "liveness clear")
                     : "liveness off"
                 lastOutcome = "Matched \(readyMatch.identity.name) at \(String(format: "%.3f", readyMatch.centroidSimilarity)), \(livenessNote)."
-                await pocController.injectStoredPassword(requireAuthoritativeLock: true)
+                // Stop before typing
+                suppressSpaceMonitorUntilUnlocked = true
+                spaceKeyMonitor.stop()
+                UnlockSound.armIfEnabled()
+                if !(await pocController.injectStoredPassword(requireAuthoritativeLock: true)) {
+                    UnlockSound.disarm()
+                }
                 return .matched
             }
 

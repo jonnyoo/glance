@@ -245,17 +245,26 @@ struct SelectCameraStepView: View {
 struct EnrollStepView: View {
     let controller: OnboardingController
     @Environment(\.notchPanelStyle) private var style
+    @State private var hasAppeared = false
+
+    /// Text and grey ring are on screen (and sharp).
+    private var introShown: Bool { hasAppeared && controller.guideVisible }
+
+    /// The idle animation fills the ring until the camera is ready to take its place.
+    private var showsIdleAnimation: Bool { introShown && !controller.cameraRevealed }
 
     var body: some View {
-        VStack(spacing: 0) {
+        ZStack(alignment: .top) {
             cameraCluster
                 .padding(.top, cameraTopPadding)
-            Spacer(minLength: 8)
+
             instructionLabel
                 .padding(.horizontal, OnboardingMetrics.enrollInstructionHorizontalPadding)
                 .padding(.bottom, OnboardingMetrics.enrollInstructionBottomPadding)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { hasAppeared = true }
         .overlay(alignment: .topTrailing) {
             if showsCloseButton {
                 EnrollmentCloseButton {
@@ -281,19 +290,73 @@ struct EnrollStepView: View {
         ZStack {
             EnrollmentRingView(controller: controller)
 
+            // Fills the ring while the camera starts up in the background, then blurs away
+            // as the camera blurs in to take its place. Layered under the grey ring, so the
+            // ring always reads on top of the video's edges.
+            ZStack {
+                if showsIdleAnimation {
+                    LoopingVideoView(resourceName: "idleanimation2")
+                        .frame(
+                            width: OnboardingMetrics.enrollIdleAnimationSize,
+                            height: OnboardingMetrics.enrollIdleAnimationSize
+                        )
+                        // Round, so nothing pokes out past the ring that sits over its edge.
+                        .clipShape(Circle())
+                        .transition(.modifier(
+                            active: BlurFade(radius: OnboardingMetrics.enrollIdleAnimationBlurOut, opacity: 0),
+                            identity: BlurFade(radius: 0, opacity: 1)
+                        ))
+                }
+            }
+            .animation(
+                .easeOut(
+                    duration: showsIdleAnimation
+                        ? OnboardingMetrics.enrollIntroBlurIn
+                        : OnboardingMetrics.enrollIdleAnimationFadeOut
+                ),
+                value: showsIdleAnimation
+            )
+
+            // Marks where the camera sits from the very first frame (around the idle
+            // animation), then blurs away as the ticks take over once center is captured.
+            Circle()
+                .stroke(GlanceTheme.surfaceRaised, lineWidth: OnboardingMetrics.enrollPlaceholderRingWidth)
+                .frame(
+                    width: OnboardingMetrics.enrollPlaceholderRingDiameter,
+                    height: OnboardingMetrics.enrollPlaceholderRingDiameter
+                )
+                .blur(radius: introShown && !controller.ticksRevealed ? 0 : OnboardingMetrics.enrollPlaceholderRingBlurOut)
+                .opacity(introShown && !controller.ticksRevealed ? 1 : 0)
+                .animation(
+                    .easeOut(duration: OnboardingMetrics.enrollPlaceholderRingFadeOut),
+                    value: controller.ticksRevealed
+                )
+                .animation(.easeOut(duration: OnboardingMetrics.enrollIntroBlurIn), value: introShown)
+
             CameraPreviewView(session: controller.camera.session, faces: [])
                 .frame(
                     width: OnboardingMetrics.cameraCircleDiameter,
                     height: OnboardingMetrics.cameraCircleDiameter
                 )
                 .clipShape(Circle())
+                // Fades in out of a blur as the idle animation blurs away.
+                .blur(radius: controller.cameraRevealed ? 0 : OnboardingMetrics.enrollRevealBlurRadius)
+                .scaleEffect(controller.cameraRevealed ? 1 : OnboardingMetrics.enrollRevealStartScale)
+                .opacity(controller.cameraRevealed ? 1 : 0)
+                .animation(
+                    .easeOut(duration: OnboardingMetrics.enrollRevealCameraFadeIn)
+                        .delay(OnboardingMetrics.enrollRevealCameraDelay),
+                    value: controller.cameraRevealed
+                )
+                // Finish: blurs away as it fades, mirroring how it arrived.
+                .blur(radius: controller.cameraPreviewVisible ? 0 : OnboardingMetrics.enrollRevealBlurRadius)
                 .opacity(controller.cameraPreviewVisible ? 1 : 0)
                 .animation(
                     .easeInOut(duration: OnboardingMetrics.previewFadeOut),
                     value: controller.cameraPreviewVisible
                 )
                 .overlay {
-                    if controller.isTooFar && controller.cameraPreviewVisible && !controller.showCheckmark {
+                    if controller.isTooFar && controller.cameraRevealed && controller.cameraPreviewVisible && !controller.showCheckmark {
                         EnrollmentTooFarChevron()
                             .transition(.opacity)
                     }
@@ -301,8 +364,11 @@ struct EnrollStepView: View {
                 .animation(.easeInOut(duration: 0.2), value: controller.isTooFar)
 
             if controller.showCheckmark {
-                AnimatedCheckmark(color: GlanceTheme.accent, lineWidth: 8)
-                    .frame(width: 70, height: 59)
+                AnimatedCheckmark(color: GlanceTheme.accent, lineWidth: OnboardingMetrics.completionCheckmarkLineWidth)
+                    .frame(
+                        width: OnboardingMetrics.completionCheckmarkSize.width,
+                        height: OnboardingMetrics.completionCheckmarkSize.height
+                    )
                     .transition(.opacity)
                     .padding(.top, 4)
             }
@@ -323,15 +389,26 @@ struct EnrollStepView: View {
             .id(controller.enrollmentInstruction)
             .transition(.opacity)
             .animation(.easeInOut(duration: 0.2), value: controller.enrollmentInstruction)
-            .opacity(controller.guideVisible ? 1 : 0)
+            .blur(radius: introShown ? 0 : OnboardingMetrics.enrollIntroBlurRadius)
+            .opacity(introShown ? 1 : 0)
             .animation(
-                .easeInOut(
-                    duration: controller.guideVisible
-                        ? OnboardingMetrics.enrollInstructionFadeIn
+                .easeOut(
+                    duration: introShown
+                        ? OnboardingMetrics.enrollIntroBlurIn
                         : OnboardingMetrics.enrollInstructionFadeOut
                 ),
-                value: controller.guideVisible
+                value: introShown
             )
+    }
+}
+
+/// Blur + fade as one transition state, for views that should arrive and leave soft.
+private struct BlurFade: ViewModifier {
+    let radius: CGFloat
+    let opacity: Double
+
+    func body(content: Content) -> some View {
+        content.blur(radius: radius).opacity(opacity)
     }
 }
 
@@ -473,7 +550,251 @@ struct PasswordStepView: View {
     }
 }
 
-// MARK: - 11. Complete
+// MARK: - 11. Liveness
+
+/// Picks the liveness strength right after setup is saved. Writes straight through to
+/// `GlanceSettings`, so whatever is selected when the user continues (or quits) is the
+/// setting.
+struct LivenessStepView: View {
+    let controller: OnboardingController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Liveness detection")
+                .font(GlanceTheme.Font.title)
+                .foregroundStyle(GlanceTheme.textPrimary)
+                .padding(.leading, 4)
+
+            Text("Checks that you're a live person, not a photo. May increase unlock time. Light includes basic protection. Heavy requires you to blink or slightly move your head.")
+                .font(GlanceTheme.Font.passwordCaption)
+                .foregroundStyle(GlanceTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 4)
+
+            Spacer(minLength: 2)
+
+            OnboardingLivenessPicker()
+                .padding(.horizontal, 4)
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 10) {
+                PillButton(title: "Back", style: .secondary) {
+                    controller.back()
+                }
+                PillButton(title: "Continue", isDefault: true) {
+                    controller.advance()
+                }
+            }
+        }
+        .onboardingContentPadding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(GlanceTheme.panel)
+    }
+}
+
+/// Settings' `LivenessModePicker` tiles plus an "Off" tile. Off is the same switch as
+/// Settings' "Liveness detection" toggle; Light/Heavy also turn that switch back on.
+private struct OnboardingLivenessPicker: View {
+    @Bindable private var settings = GlanceSettings.shared
+
+    private enum Option: CaseIterable, Identifiable {
+        case off, light, heavy
+
+        var id: Self { self }
+
+        var title: String {
+            switch self {
+            case .off: return "Off"
+            case .light: return LivenessMode.light.title
+            case .heavy: return LivenessMode.heavy.title
+            }
+        }
+
+        /// Light/Heavy match `LivenessModePicker`'s icons.
+        var iconName: String {
+            switch self {
+            case .off: return "xmark.circle.fill"
+            case .light: return "sun.min.fill"
+            case .heavy: return "sun.max.fill"
+            }
+        }
+    }
+
+    private var selection: Option {
+        guard settings.livenessChecksEnabled else { return .off }
+        switch settings.livenessMode {
+        case .light: return .light
+        case .heavy: return .heavy
+        }
+    }
+
+    private func select(_ option: Option) {
+        switch option {
+        case .off:
+            // Leaves `livenessMode` alone, so turning it back on in Settings
+            // restores the last strength — same as the Settings toggle.
+            settings.livenessChecksEnabled = false
+        case .light:
+            settings.livenessChecksEnabled = true
+            settings.livenessMode = .light
+        case .heavy:
+            settings.livenessChecksEnabled = true
+            settings.livenessMode = .heavy
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: SettingsMetrics.optionItemSpacing) {
+            ForEach(Option.allCases) { option in
+                let isSelected = selection == option
+                SettingsOptionTile(
+                    title: option.title,
+                    isSelected: isSelected,
+                    action: { select(option) },
+                    previewHeight: SettingsMetrics.triggerOptionPreviewSize.height
+                ) {
+                    Image(systemName: option.iconName)
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundStyle(SettingsOptionTile<EmptyView>.previewTint(isSelected: isSelected))
+                }
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .onboardingOptionTileColors()
+    }
+}
+
+// MARK: - 12. Animation style
+
+/// Picks the unlock animation. Each tap saves the setting and plays that style's real
+/// scan → unlock cycle in the notch, which then hands the panel back to this step.
+struct AnimationStyleStepView: View {
+    let controller: OnboardingController
+    @Bindable private var settings = GlanceSettings.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Animation style")
+                .font(GlanceTheme.Font.title)
+                .foregroundStyle(GlanceTheme.textPrimary)
+                .padding(.leading, 4)
+
+            Spacer(minLength: 2)
+
+            HStack(alignment: .top, spacing: SettingsMetrics.optionItemSpacing) {
+                ForEach(UnlockAnimationStyle.allCases) { style in
+                    let isSelected = settings.effectiveUnlockAnimationStyle == style
+                    SettingsOptionTile(
+                        title: style.title,
+                        isSelected: isSelected,
+                        action: { selectAndPreview(style) },
+                        previewHeight: SettingsMetrics.unlockAnimationOptionPreviewSize.height
+                    ) {
+                        if style == .none {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 16, weight: .regular))
+                                .foregroundStyle(SettingsOptionTile<EmptyView>.previewTint(isSelected: isSelected))
+                        } else {
+                            UnlockAnimationStylePreview(style: style)
+                        }
+                    }
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 4)
+            .onboardingOptionTileColors()
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 10) {
+                PillButton(title: "Back", style: .secondary) {
+                    controller.back()
+                }
+                PillButton(title: "Continue", isDefault: true) {
+                    controller.advance()
+                }
+            }
+        }
+        .onboardingContentPadding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(GlanceTheme.panel)
+    }
+
+    /// None is Settings' "Show animation" toggle switched off. It keeps the last
+    /// Minimal/Original pick so switching back on restores it.
+    private func selectAndPreview(_ style: UnlockAnimationStyle) {
+        guard style != .none else {
+            settings.showUnlockAnimation = false
+            return
+        }
+        settings.showUnlockAnimation = true
+        settings.unlockAnimationStyle = style
+        NotchOverlayController.shared.previewUnlockAnimationDuringOnboarding(style)
+    }
+}
+
+// MARK: - 13. Triggers
+
+struct TriggersStepView: View {
+    let controller: OnboardingController
+    @Bindable private var settings = GlanceSettings.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Triggers")
+                .font(GlanceTheme.Font.title)
+                .foregroundStyle(GlanceTheme.textPrimary)
+                .padding(.leading, 4)
+
+            Text("Select multiple options to trigger Glance.")
+                .font(GlanceTheme.Font.passwordCaption)
+                .foregroundStyle(GlanceTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 4)
+
+            Spacer(minLength: 2)
+
+            HStack(alignment: .top, spacing: SettingsMetrics.optionItemSpacing) {
+                UnlockTriggerTiles(selection: $settings.unlockTriggers)
+            }
+            .padding(.horizontal, 4)
+            .onboardingOptionTileColors()
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 10) {
+                PillButton(title: "Back", style: .secondary) {
+                    controller.back()
+                }
+                PillButton(title: "Continue", isDefault: true) {
+                    controller.advance()
+                }
+            }
+        }
+        .onboardingContentPadding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(GlanceTheme.panel)
+        .onChange(of: settings.unlockTriggers) { oldValue, newValue in
+            // Same request Settings makes on first picking "On space". Onboarding already
+            // required Accessibility, which covers it, so this is normally a no-op.
+            if newValue.contains(.onSpace), !oldValue.contains(.onSpace),
+               SpaceKeyMonitor.inputMonitoringAccess != .granted {
+                SpaceKeyMonitor.requestInputMonitoringAccess()
+            }
+        }
+    }
+}
+
+extension View {
+    /// The notch panel is always black, but the Settings option tiles' colors adapt to
+    /// the system appearance — pin them to their dark variants.
+    func onboardingOptionTileColors() -> some View {
+        environment(\.colorScheme, .dark)
+    }
+}
+
+// MARK: - 14. Complete
 
 struct CompleteStepView: View {
     var body: some View {

@@ -7,6 +7,7 @@
 
 import Foundation
 import AppKit
+import UserNotifications
 
 @MainActor
 final class SessionAutoLocker {
@@ -54,5 +55,21 @@ final class SessionAutoLocker {
         guard Date().timeIntervalSince(lastActivityAt) >= idleLimit else { return }
 
         pocController.lockSession()
+        Self.postAutoLockNotice()
+    }
+
+    nonisolated static let noticeIdentifier = "glance.autoLockNotice"
+
+    /// Without this, Glance just silently stops working once the idle limit passes. The menu bar dot is easy to miss, so say
+    /// so explicitly. `requestAuthorization` only prompts the first time; afterwards it reports the stored answer.
+    private static func postAutoLockNotice() {
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Glance turned off"
+            content.body = "It locked after being idle. Click to turn it back on with Touch ID."
+            center.add(UNNotificationRequest(identifier: noticeIdentifier, content: content, trigger: nil))
+        }
     }
 }

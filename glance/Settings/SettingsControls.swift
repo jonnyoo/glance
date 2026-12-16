@@ -21,21 +21,28 @@ enum SettingsTabIcon {
 
 /// Small "i" glyph that reveals a short explanation in a native popover on
 /// tap. Drop it next to a row's title (see `SettingsRowContent.info`) or
-/// standalone anywhere a setting needs a one-line explanation.
+/// standalone anywhere a setting needs a one-line explanation. `.warning`
+/// swaps the glyph for an amber triangle, for a choice that works but has a catch.
 struct SettingsInfoButton: View {
+    enum Style {
+        case info
+        case warning
+    }
+
     let text: String
+    var style: Style = .info
     @State private var isPresented = false
 
     var body: some View {
         Button {
             isPresented.toggle()
         } label: {
-            Image(systemName: "info.circle.fill")
+            Image(systemName: style == .info ? "info.circle.fill" : "exclamationmark.triangle.fill")
                 .font(.system(size: 12, weight: .regular))
-                .foregroundStyle(SettingsMetrics.textTertiary)
+                .foregroundStyle(style == .info ? SettingsMetrics.textTertiary : SettingsMetrics.cautionColor)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("More information")
+        .accessibilityLabel(style == .info ? "More information" : "Warning")
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             Text(text)
                 .font(.system(size: 12))
@@ -107,6 +114,7 @@ struct SettingsRowContent<Trailing: View>: View {
         // grow the row taller instead of getting clipped.
         .frame(minHeight: SettingsMetrics.rowHeight)
         .padding(.vertical, subtitle == nil ? 0 : 10)
+        .scrollEdgeBlur()
     }
 }
 
@@ -279,7 +287,7 @@ struct SettingsActionRowContent: View {
 }
 
 /// The accent pill button both action-row flavors above render.
-private struct SettingsActionButton: View {
+struct SettingsActionButton: View {
     let title: String
     var isDestructive: Bool = false
     var isEnabled: Bool = true
@@ -334,14 +342,13 @@ struct SettingsSteppedSliderRowContent: View {
 }
 
 /// A grouped row whose control is a discrete slider with every stop's own
-/// label laid out beneath it — leading/center/trailing for three — instead
-/// of a single "current value" readout on the title line. Used by
-/// Recognition's confidence and distance sliders, both of which snap to
-/// three named stops.
+/// label laid out beneath it instead of a single "current value" readout on
+/// the title line. Used by Recognition's confidence, distance and edge-light
+/// sliders, which snap to three or four named stops.
 struct SettingsOptionSliderRowContent: View {
     let title: String
     /// One label per stop, left-to-right; the first is leading-aligned, the
-    /// last trailing-aligned, and any in between centered.
+    /// last trailing-aligned, and any in between centered under its stop.
     let stepLabels: [String]
     /// Index into the option list, not a real quantity — see `AutoLockInterval.sliderIndex`.
     @Binding var index: Double
@@ -359,12 +366,12 @@ struct SettingsOptionSliderRowContent: View {
                 Slider(value: $index, in: 0...Double(max(stopCount - 1, 1)), step: 1)
                     .controlSize(.regular)
                     .tint(GlanceTheme.accent)
-                HStack {
-                    ForEach(Array(stepLabels.enumerated()), id: \.offset) { position, label in
+                SliderStopLabelsLayout {
+                    ForEach(Array(stepLabels.enumerated()), id: \.offset) { _, label in
                         Text(label)
                             .font(.system(size: 13))
                             .foregroundStyle(SettingsMetrics.textTertiary)
-                            .frame(maxWidth: .infinity, alignment: alignment(at: position))
+                            .fixedSize()
                     }
                 }
             }
@@ -372,11 +379,42 @@ struct SettingsOptionSliderRowContent: View {
         .padding(.horizontal, SettingsMetrics.rowHorizontalInset)
         .padding(.vertical, SettingsMetrics.sliderRowVerticalPadding)
     }
+}
 
-    private func alignment(at position: Int) -> Alignment {
-        if position == 0 { return .leading }
-        if position == stepLabels.count - 1 { return .trailing }
-        return .center
+/// Lays a slider's stop labels out under their stops. Equal-width columns
+/// only line up for three stops (the middle one at exactly half-way); with
+/// four, the inner labels would sit at 3/8 and 5/8 rather than the stops'
+/// 1/3 and 2/3. The ends stay flush with the track's edges, as before.
+private struct SliderStopLabelsLayout: Layout {
+    /// Half the slider knob's width — how far the first/last stop's centre
+    /// sits in from the track's ends.
+    private let knobInset: CGFloat = 10
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        return CGSize(
+            width: proposal.width ?? sizes.reduce(0) { $0 + $1.width },
+            height: sizes.map(\.height).max() ?? 0
+        )
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let last = subviews.count - 1
+        guard last >= 0 else { return }
+        let track = max(0, bounds.width - knobInset * 2)
+        for (position, subview) in subviews.enumerated() {
+            let size = subview.sizeThatFits(.unspecified)
+            let x: CGFloat
+            if position == 0 {
+                x = bounds.minX
+            } else if position == last {
+                x = bounds.maxX - size.width
+            } else {
+                let stopX = bounds.minX + knobInset + track * CGFloat(position) / CGFloat(last)
+                x = stopX - size.width / 2
+            }
+            subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(size))
+        }
     }
 }
 
@@ -413,6 +451,10 @@ struct HoldToConfirmButton: View {
             .contentShape(Capsule())
             .onLongPressGesture(minimumDuration: holdDuration) {
                 action()
+                // Drain right away rather than waiting on release: if the
+                // action covers this button (e.g. About's confirmation
+                // popup), the release may never reach `onPressingChanged`.
+                withAnimation(.easeOut(duration: 0.18)) { fillProgress = 0 }
             } onPressingChanged: { isPressing in
                 // The animation itself is the progress indicator, driven
                 // purely off press state — no separate timer to drift out
@@ -482,6 +524,104 @@ struct SettingsEmptyStateView: View {
     }
 }
 
+/// Centered icon + title + subtitle + primary button — a feature's "off" page
+/// that explains what it does before switching it on (today, Places). The
+/// optional `warning` sits above the button, e.g. a missing permission.
+struct SettingsIntroView: View {
+    let icon: String
+    let title: String
+    var subtitle: String? = nil
+    let buttonTitle: String
+    var isButtonEnabled: Bool = true
+    var warning: String? = nil
+    /// Plain text under the button, e.g. why the last attempt failed.
+    var caption: String? = nil
+    let action: () -> Void
+
+    var body: some View {
+        VStack(spacing: SettingsMetrics.emptyStateSpacing) {
+            Image(systemName: icon)
+                .font(.system(size: SettingsMetrics.emptyStateIconSize, weight: .regular))
+                .foregroundStyle(GlanceTheme.accent)
+
+            VStack(spacing: 4) {
+                Text(title)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(SettingsMetrics.textPrimary)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(SettingsMetrics.rowFont)
+                        .foregroundStyle(SettingsMetrics.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            if let warning {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(GlanceTheme.statusDenied)
+                    Text(warning)
+                        .foregroundStyle(SettingsMetrics.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.system(size: 12))
+                .frame(maxWidth: 340)
+            }
+
+            SettingsPrimaryButton(title: buttonTitle, isEnabled: isButtonEnabled, action: action)
+                .padding(.top, 4)
+
+            if let caption {
+                SettingsCaption(text: caption)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: SettingsMetrics.emptyStateMinHeight)
+    }
+}
+
+/// The shared "Glance is off" screen every session-gated page shows while locked — the Places intro's layout, with a
+/// lock. "Turn on" still goes through Touch ID; the prompt itself says so.
+///
+/// If turning on failed because the session key is gone but its encrypted data isn't (a migrated or restored Mac),
+/// "Turn on" can never succeed — so the button becomes "Clear all data", opening the same confirmation as About's row.
+struct GlanceOffStateView: View {
+    let isUnlocking: Bool
+    var error: String? = nil
+    let action: () -> Void
+
+    @State private var isConfirmingClear = false
+
+    /// Recorded by the failed attempt itself — `unlockSession` confirmed the key's absence with an authenticated context.
+    private var isDataUnreadable: Bool {
+        error != nil && !isUnlocking && SecureCredentialManager.isSessionKeyMissing
+    }
+
+    var body: some View {
+        if isDataUnreadable {
+            SettingsIntroView(
+                icon: "lock.trianglebadge.exclamationmark.fill",
+                title: "Glance can't read its data",
+                subtitle: "It was encrypted on another Mac, likely before a migration or Time Machine restore. "
+                    + "Clear all data to set Glance up again.",
+                buttonTitle: "Clear all data",
+                action: { withAnimation(SettingsMetrics.popupAnimation) { isConfirmingClear = true } }
+            )
+            .clearAllDataPopup(isPresented: $isConfirmingClear)
+        } else {
+            SettingsIntroView(
+                icon: "lock.fill",
+                title: "Glance is off",
+                buttonTitle: isUnlocking ? "Authenticating…" : "Turn on",
+                isButtonEnabled: !isUnlocking,
+                caption: error,
+                action: action
+            )
+        }
+    }
+}
+
 /// Section caption used above a group of rows on a settings page (distinct
 /// from the sidebar's own section headers).
 struct SettingsCaption: View {
@@ -492,6 +632,7 @@ struct SettingsCaption: View {
             .font(.system(size: 12))
             .foregroundStyle(SettingsMetrics.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
+            .scrollEdgeBlur()
     }
 }
 
@@ -506,6 +647,7 @@ struct SettingsSectionTitle: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, SettingsMetrics.sectionTitleHorizontalInset)
             .padding(.top, SettingsMetrics.sectionTitleVerticalPadding)
+            .scrollEdgeBlur()
     }
 }
 
@@ -521,6 +663,7 @@ struct SettingsOptionRow<Content: View>: View {
         }
         .padding(.horizontal, SettingsMetrics.rowHorizontalInset)
         .padding(.vertical, SettingsMetrics.optionCardVerticalPadding)
+        .scrollEdgeBlur()
     }
 }
 
@@ -581,6 +724,7 @@ struct SettingsLabeledOptionRow<Content: View>: View {
         }
         .padding(.horizontal, SettingsMetrics.rowHorizontalInset)
         .padding(.vertical, SettingsMetrics.optionCardVerticalPadding)
+        .scrollEdgeBlur()
     }
 }
 
@@ -703,7 +847,7 @@ struct UnlockAnimationPicker: View {
                     previewHeight: SettingsMetrics.unlockAnimationOptionPreviewSize.height,
                     previewWidth: SettingsMetrics.unlockAnimationOptionPreviewSize.width
                 ) {
-                    preview(for: style, isSelected: selection == style)
+                    UnlockAnimationStylePreview(style: style)
                 }
             }
         }
@@ -721,11 +865,15 @@ struct UnlockAnimationPicker: View {
             NotchOverlayController.shared.finish(success: true)
         }
     }
+}
 
-    /// A black pill (minimal) or rounded panel (original), each showing the
-    /// real unlock animation's still frame
-    @ViewBuilder
-    private func preview(for style: UnlockAnimationStyle, isSelected: Bool) -> some View {
+/// A tile's artwork for one unlock animation style: a black pill (minimal) or
+/// rounded panel (original), each showing the real unlock animation's still
+/// frame. Shared by Settings' `UnlockAnimationPicker` and onboarding.
+struct UnlockAnimationStylePreview: View {
+    let style: UnlockAnimationStyle
+
+    var body: some View {
         switch style {
         case .minimal:
             HStack(spacing: 6) {
@@ -755,7 +903,6 @@ struct UnlockAnimationPicker: View {
         }
     }
 }
-
 
 private struct UnlockStillThumbnail: View {
     var body: some View {
@@ -820,23 +967,38 @@ struct UnlockTriggerPicker: View {
 
     var body: some View {
         SettingsLabeledOptionRow(title: "Triggers", subtitle: "Select multiple") {
-            ForEach(UnlockTrigger.allCases) { trigger in
-                let isSelected = selection.contains(trigger)
-                SettingsOptionTile(
-                    title: trigger.title,
-                    isSelected: isSelected,
-                    action: { toggle(trigger, isSelected: isSelected) },
-                    previewHeight: SettingsMetrics.triggerOptionPreviewSize.height,
-                    previewWidth: SettingsMetrics.triggerOptionPreviewSize.width
-                ) {
-                    Image(systemName: trigger.iconName)
-                        .font(.system(size: 16, weight: .regular))
-                        .foregroundStyle(SettingsOptionTile<EmptyView>.previewTint(isSelected: isSelected))
-                }
-            }
+            UnlockTriggerTiles(
+                selection: $selection,
+                tileWidth: SettingsMetrics.triggerOptionPreviewSize.width
+            )
         }
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.4)
+    }
+}
+
+/// The trigger tiles on their own, for `UnlockTriggerPicker` and onboarding's
+/// Triggers step. Tiles toggle; the last remaining selection is sticky.
+struct UnlockTriggerTiles: View {
+    @Binding var selection: Set<UnlockTrigger>
+    /// `nil` shares the available width equally between the tiles.
+    var tileWidth: CGFloat? = nil
+
+    var body: some View {
+        ForEach(UnlockTrigger.allCases) { trigger in
+            let isSelected = selection.contains(trigger)
+            SettingsOptionTile(
+                title: trigger.title,
+                isSelected: isSelected,
+                action: { toggle(trigger, isSelected: isSelected) },
+                previewHeight: SettingsMetrics.triggerOptionPreviewSize.height,
+                previewWidth: tileWidth
+            ) {
+                Image(systemName: trigger.iconName)
+                    .font(.system(size: 16, weight: .regular))
+                    .foregroundStyle(SettingsOptionTile<EmptyView>.previewTint(isSelected: isSelected))
+            }
+        }
     }
 
     private func toggle(_ trigger: UnlockTrigger, isSelected: Bool) {
@@ -862,18 +1024,16 @@ struct VisualEffectView: NSViewRepresentable {
 
     /// `CALayer.filters` is the property that actually reaches this view's
     /// rendered content (confirmed empirically — `.backgroundFilters` moved
-    /// saturation by far less). 1.75/2.5 (light/dark) are the boosts that
-    /// empirically matched a reference app's tinted sidebar against real
-    /// desktop wallpaper — re-measure if the backdrop or material changes.
+    /// saturation by far less).
     private static let lightSaturationFilter: CIFilter = {
         let filter = CIFilter(name: "CIColorControls")!
-        filter.setValue(1.75, forKey: "inputSaturation")
+        filter.setValue(1.55, forKey: "inputSaturation")
         return filter
     }()
 
     private static let darkSaturationFilter: CIFilter = {
         let filter = CIFilter(name: "CIColorControls")!
-        filter.setValue(1.2, forKey: "inputSaturation")
+        filter.setValue(1.1, forKey: "inputSaturation")
         return filter
     }()
 
@@ -893,26 +1053,111 @@ struct VisualEffectView: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: AppearanceAdaptiveVisualEffectView, context: Context) {
-        nsView.material = material
-        nsView.blendingMode = blendingMode
+        // Guarded: the tab bar's copy is updated on every frame of a swipe,
+        // and reassigning a material can make AppKit rebuild its layers.
+        if nsView.material != material { nsView.material = material }
+        if nsView.blendingMode != blendingMode { nsView.blendingMode = blendingMode }
     }
 }
 
 /// Swaps between `VisualEffectView`'s light/dark saturation filters live,
-/// reacting to the user toggling System Settings' appearance while open.
+/// reacting to the user toggling System Settings' appearance while open,
+/// and thins the material's frosted tint for a more transparent window —
+/// see `SettingsMetrics.windowMaterialTintOpacityDark`.
 final class AppearanceAdaptiveVisualEffectView: NSVisualEffectView {
     var lightFilter: CIFilter?
     var darkFilter: CIFilter?
 
+    private var windowObservers: [NSObjectProtocol] = []
+
+    private var isDark: Bool {
+        effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    }
+
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         applyFilterForCurrentAppearance()
+        scheduleTintOpacity()
     }
 
     func applyFilterForCurrentAppearance() {
-        let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let filter = isDark ? darkFilter : lightFilter
         layer?.filters = filter.map { [$0] }
+    }
+
+    // MARK: Tint opacity
+    //
+    // There's no public knob for a material's translucency, and lowering
+    // the view's own alpha only reveals the window's opaque grey behind it
+    // (the window stays opaque for its native corner mask — see
+    // `WindowConfiguringView`). Instead this turns down the material's
+    // internal `fill` and `tone` tint layers, leaving its `backdrop` blur
+    // as is. Those are AppKit-internal layer names (identical in light and
+    // dark, verified on macOS 26); if a future macOS renames them this
+    // simply finds nothing and the stock material shows.
+    //
+    // AppKit rebuilds the material's layers on appearance and key-state
+    // changes, so the opacity is reapplied after each.
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        windowObservers.forEach(NotificationCenter.default.removeObserver)
+        windowObservers = []
+        guard let window else { return }
+        let names: [Notification.Name] = [
+            NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
+            NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification,
+        ]
+        windowObservers = names.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleTintOpacity() }
+            }
+        }
+        scheduleTintOpacity()
+    }
+
+    override func layout() {
+        super.layout()
+        applyTintOpacity()
+    }
+
+    /// Next runloop turn: AppKit swaps the material's layers in after the
+    /// notification that triggered the change.
+    private func scheduleTintOpacity() {
+        DispatchQueue.main.async { [weak self] in self?.applyTintOpacity() }
+    }
+
+    private func applyTintOpacity() {
+        guard let root = layer else { return }
+        let opacity = isDark
+            ? SettingsMetrics.windowMaterialTintOpacityDark
+            : SettingsMetrics.windowMaterialTintOpacityLight
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+
+        func visit(_ container: CALayer) {
+            let children = container.sublayers ?? []
+            // Only a material that's actually blurring the desktop; the
+            // inactive state's opaque fill has no backdrop, and thinning it
+            // would just expose the window's grey.
+            let isTranslucent = children.contains { $0.name?.lowercased() == "backdrop" }
+            for child in children {
+                if child.name == "fill" || child.name == "tone" {
+                    // Restores 1 if AppKit reuses the layer for that state.
+                    let target = isTranslucent ? opacity : 1
+                    if child.opacity != target { child.opacity = target }
+                } else {
+                    visit(child)
+                }
+            }
+        }
+        visit(root)
+    }
+
+    deinit {
+        windowObservers.forEach(NotificationCenter.default.removeObserver)
     }
 }
 

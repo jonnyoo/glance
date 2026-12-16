@@ -24,15 +24,15 @@ import Foundation
 
     private let center: NotificationCenter
     private let attempt: @Sendable () -> Outcome
-    private let onAttempt: @MainActor () -> Void
+    private let onAttempt: @MainActor (Outcome) -> Void
     private var observer: NSObjectProtocol?
 
     var isPending: Bool { observer != nil }
 
-    /// `attempt` blocks, so it runs off the main actor. `onAttempt` runs after each one, whatever the outcome.
+    /// `attempt` blocks, so it runs off the main actor. `onAttempt` gets the outcome of each one.
     init(center: NotificationCenter = DistributedNotificationCenter.default(),
          attempt: @escaping @Sendable () -> Outcome,
-         onAttempt: @escaping @MainActor () -> Void) {
+         onAttempt: @escaping @MainActor (Outcome) -> Void) {
         self.center = center
         self.attempt = attempt
         self.onAttempt = onAttempt
@@ -59,7 +59,10 @@ import Foundation
     private func tryOnce() async {
         let attempt = attempt
         let outcome = await Task.detached(priority: .userInitiated) { attempt() }.value
+        // Attempts can overlap, and the wait can be cancelled during one. A leftover failure then means nothing; reporting it
+        // could ask the user to authenticate twice, or right after they locked the session themselves.
+        guard isPending || outcome == .unlocked else { return }
         if outcome != .keychainLocked { cancel() }
-        onAttempt()
+        onAttempt(outcome)
     }
 }

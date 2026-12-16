@@ -15,12 +15,57 @@ nonisolated enum LivenessFeatureExtractor {
     /// - Parameter frame: the full camera frame, not `result.alignedImage` (a tightly-cropped
     ///   112x112 warp with no room around the face for `DeviceBezelDetector` to see a device edge).
     static func extract(
-        from result: FaceRecognitionResult, frame: CGImage, faceCrop: CGImage? = nil, timestamp: Date = Date()
+        from result: FaceRecognitionResult, frame: CGImage, faceCrop: RenderedCrop? = nil, timestamp: Date = Date()
     ) -> LivenessFrame {
+        extractWithGlareOverlay(from: result, frame: frame, faceCrop: faceCrop, timestamp: timestamp, renderOverlay: false).frame
+    }
+
+    /// `extract`, plus Face Lab's debug image of the region the glare cue measured (see `GlareCueExtractor.analyze`).
+    static func extractWithGlareOverlay(
+        from result: FaceRecognitionResult, frame: CGImage, faceCrop: RenderedCrop?,
+        timestamp: Date = Date(), renderOverlay: Bool = true
+    ) -> (frame: LivenessFrame, glareOverlay: CGImage?) {
         let face = result.face
         let deviceOverlap = DeviceBezelDetector.detect(in: frame, faceBoundingBox: face.boundingBox).faceOverlapFraction
-        let glare = faceCrop.flatMap { GlareCueExtractor.extract(faceCrop: $0) }
+        let glareResult = faceCrop.flatMap { crop in
+            GlareCueExtractor.analyze(faceCrop: crop.image, mask: glareMask(for: face, in: crop), renderOverlay: renderOverlay)
+        }
+        let livenessFrame = makeFrame(face: face, result: result, deviceOverlap: deviceOverlap, glare: glareResult?.sample, timestamp: timestamp)
+        return (livenessFrame, glareResult?.overlay)
+    }
 
+    /// The face oval the glare cue measures inside, in `crop`'s pixels. Landmarks give the real head shape; without
+    /// them, an oval inset from Vision's box — never the whole crop, whose margin is all background and collar.
+    static func glareMask(for face: DetectedFace, in crop: RenderedCrop) -> GlareFaceMask {
+        if let landmarks = face.landmarks,
+           let contourRegion = landmarks.faceContour,
+           let leftEye = LandmarkGeometry.eyeCenter(pupil: landmarks.leftPupil, eye: landmarks.leftEye, imageSize: face.imageSize),
+           let rightEye = LandmarkGeometry.eyeCenter(pupil: landmarks.rightPupil, eye: landmarks.rightEye, imageSize: face.imageSize) {
+            let toCrop = { (point: CGPoint) in crop.cropPoint(fromWorking: point) }
+            let contour = LandmarkGeometry.imagePoints(of: contourRegion, imageSize: face.imageSize).map(toCrop)
+            let brows = [landmarks.leftEyebrow, landmarks.rightEyebrow]
+                .compactMap { $0 }
+                .flatMap { LandmarkGeometry.imagePoints(of: $0, imageSize: face.imageSize) }
+                .map(toCrop)
+            let eyeOutlines = [landmarks.leftEye, landmarks.rightEye].compactMap { $0 }.map {
+                LandmarkGeometry.imagePoints(of: $0, imageSize: face.imageSize).map(toCrop)
+            }
+            let innerMouth = landmarks.innerLips.map {
+                LandmarkGeometry.imagePoints(of: $0, imageSize: face.imageSize).map(toCrop)
+            } ?? []
+            if let mask = GlareFaceMask.fit(
+                contour: contour, brows: brows, eyes: (toCrop(leftEye), toCrop(rightEye)),
+                eyeOutlines: eyeOutlines, innerMouth: innerMouth
+            ) {
+                return mask
+            }
+        }
+        return GlareFaceMask.faceBox(crop.cropRect(fromWorking: face.boundingBox))
+    }
+
+    private static func makeFrame(
+        face: DetectedFace, result: FaceRecognitionResult, deviceOverlap: CGFloat?, glare: GlareSample?, timestamp: Date
+    ) -> LivenessFrame {
         guard let landmarks = face.landmarks else {
             return LivenessFrame(
                 timestamp: timestamp, landmarks: [], interocularDistance: nil,

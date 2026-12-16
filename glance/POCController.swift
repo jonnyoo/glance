@@ -17,6 +17,9 @@ final class POCController {
     var hasStoredPassword: Bool = SecureCredentialManager.hasStoredPassword()
     var isSessionUnlocked: Bool = SecureCredentialManager.isSessionUnlocked
     var unlocksAtLogin: Bool = SecureCredentialManager.unlocksAtLogin
+    /// Encrypted data left without its session key, as found by the last unlock attempt
+    /// (see `SecureCredentialManager.isSessionKeyMissing`).
+    var hasUnreadableData: Bool = SecureCredentialManager.isSessionKeyMissing
     var sessionError: String? = nil
 
     /// Bound to the setup SecureField. Cleared immediately after a successful save.
@@ -36,6 +39,7 @@ final class POCController {
         hasStoredPassword = SecureCredentialManager.hasStoredPassword()
         isSessionUnlocked = SecureCredentialManager.isSessionUnlocked
         unlocksAtLogin = SecureCredentialManager.unlocksAtLogin
+        hasUnreadableData = SecureCredentialManager.isSessionKeyMissing
     }
 
     // MARK: - Session (Touch ID gate)
@@ -45,24 +49,33 @@ final class POCController {
         sessionError = nil
         do {
             try await Task.detached(priority: .userInitiated) {
-                try SecureCredentialManager.unlockSession(reason: "Authenticate to set up or use glance")
+                try await SecureCredentialManager.unlockSession(reason: "Authenticate to set up or use Glance")
             }.value
             isSessionUnlocked = true
         } catch {
             isSessionUnlocked = false
             sessionError = error.localizedDescription
         }
+        // Only an unlock attempt can learn this (see `SecureCredentialManager.isSessionKeyMissing`).
+        hasUnreadableData = SecureCredentialManager.isSessionKeyMissing
     }
 
-    @ObservationIgnored private lazy var launchUnlock = LaunchSessionUnlock(
-        attempt: { SecureCredentialManager.unlockSessionFromLoginKey() },
-        onAttempt: { [weak self] in self?.refreshCredentialStatus() }
-    )
+    @ObservationIgnored private var launchUnlock: LaunchSessionUnlock?
 
-    /// Silent launch-time unlock for users who opted in to unlocking at login. Never prompts; stays locked otherwise. If the
-    /// Mac is still locked at launch (as after a macOS update), it finishes when the screen is first unlocked.
-    func unlockSessionAtLaunch() async {
-        await launchUnlock.start()
+    /// Silent launch-time unlock for users who opted in to unlocking at login. If the Mac is still locked at launch (as after
+    /// a macOS update), it finishes when the screen is first unlocked. `prompt` runs only once a silent unlock is known to be
+    /// impossible (not opted in, or the saved copy is unusable), never while it could still succeed.
+    func unlockSessionAtLaunch(orPrompt prompt: @escaping @MainActor () -> Void) async {
+        launchUnlock?.cancel()
+        let unlock = LaunchSessionUnlock(
+            attempt: { SecureCredentialManager.unlockSessionFromLoginKey() },
+            onAttempt: { [weak self] outcome in
+                self?.refreshCredentialStatus()
+                if outcome == .unavailable { prompt() }
+            }
+        )
+        launchUnlock = unlock
+        await unlock.start()
     }
 
     /// Throws so the toggle can revert itself; the state is re-read from the keychain either way.
@@ -72,7 +85,7 @@ final class POCController {
     }
 
     func lockSession() {
-        launchUnlock.cancel()
+        launchUnlock?.cancel()
         SecureCredentialManager.lockSession()
         isSessionUnlocked = false
     }
@@ -106,37 +119,69 @@ final class POCController {
 
     // MARK: - Injection
 
+    /// True while a password is being typed — a second injection must never start on top of the first.
+    private var isInjecting = false
+    /// When the last injection finished. `CGSSessionScreenIsLocked` can still read "locked" for a beat after the first
+    /// injection unlocked the Mac, so a second matching scan cycle in that window would type into the desktop.
+    private var lastInjectionAt: ContinuousClock.Instant?
+    /// Longer than the post-unlock lag, shorter than any real retry (hover/auto-retry wait out the failure hold first).
+    private static let reinjectionCooldown: Duration = .seconds(3)
+
     /// Reads + decrypts + injects the stored password, zeroing the plaintext
     /// buffer before returning. When `requireAuthoritativeLock` is true (the
-    /// auto-trigger path), refuses to inject unless the CGSession dictionary
-    /// confirms the screen is actually locked.
-    func injectStoredPassword(requireAuthoritativeLock: Bool = false) async {
+    /// auto-trigger path), refuses to inject unless the screen is actually
+    /// locked — checked again before every keystroke, not just once up front.
+    @discardableResult
+    func injectStoredPassword(requireAuthoritativeLock: Bool = false) async -> Bool {
         guard KeystrokeInjector.isAccessibilityTrusted() else {
             statusMessage = "Accessibility not granted — open System Settings and enable glance."
-            return
+            return false
         }
         guard SecureCredentialManager.isSessionUnlocked else {
             statusMessage = "Session locked — authenticate with Touch ID first."
-            return
+            return false
         }
-
+        guard !isInjecting else {
+            statusMessage = "Skipped: an injection is already in progress."
+            return false
+        }
+        if let lastInjectionAt, ContinuousClock.now - lastInjectionAt < Self.reinjectionCooldown {
+            statusMessage = "Skipped: password was just typed."
+            return false
+        }
+        // Cheap early-out only; the real gate is the live guard checked per keystroke below.
         if requireAuthoritativeLock {
             guard LockMonitor.isScreenActuallyLocked() else {
                 statusMessage = "Skipped: CGSession reports screen is not actually locked."
-                return
+                return false
             }
         }
+
+        isInjecting = true
+        defer {
+            isInjecting = false
+            lastInjectionAt = .now
+        }
+        // Taken before the Keychain read so an unlock during that read also counts.
+        let lockGuard: LockScreenGuard? = requireAuthoritativeLock ? LockScreenGuard.begin() : nil
 
         statusMessage = "Injecting…"
         do {
             try await Task.detached(priority: .userInitiated) {
                 var bytes = try SecureCredentialManager.readPassword()
                 defer { bytes.resetBytes(in: 0..<bytes.count) }
-                try KeystrokeInjector.typeAndReturn(bytes)
+                try KeystrokeInjector.typeAndReturn(bytes) {
+                    lockGuard?.isStillLocked() ?? true
+                }
             }.value
             statusMessage = "Injected stored password + Return at \(Date().formatted(date: .omitted, time: .standard))"
+            return true
+        } catch KeystrokeError.lockScreenDismissed {
+            statusMessage = "Skipped: lock screen dismissed mid-injection."
+            return false
         } catch {
             statusMessage = "Injection failed: \(error.localizedDescription)"
+            return false
         }
     }
 }

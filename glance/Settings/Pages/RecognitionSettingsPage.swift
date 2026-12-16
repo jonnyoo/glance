@@ -11,6 +11,7 @@ struct RecognitionSettingsPage: View {
     @Bindable private var settings = GlanceSettings.shared
 
     @State private var isUnlocking = false
+    @State private var isPreviewingEdgeLight = false
     @State private var sessionError: String?
 
     /// Read from `POCController`, not a local copy — same reasoning as
@@ -42,14 +43,7 @@ struct RecognitionSettingsPage: View {
     // MARK: - Locked
 
     private var lockedState: some View {
-        SettingsEmptyStateView(
-            icon: "lock.fill",
-            message: "Session locked",
-            buttonTitle: isUnlocking ? "Authenticating…" : "Unlock session",
-            isButtonEnabled: !isUnlocking,
-            caption: sessionError,
-            action: unlock
-        )
+        GlanceOffStateView(isUnlocking: isUnlocking, error: sessionError, action: unlock)
     }
 
     // MARK: - Unlocked
@@ -91,6 +85,33 @@ struct RecognitionSettingsPage: View {
                     )
                 }
             }
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center) {
+                    SettingsSectionTitle(text: "Low light")
+                    edgeLightPreviewButton
+                        .padding(.top, SettingsMetrics.sectionTitleVerticalPadding)
+                        .padding(.trailing, SettingsMetrics.sectionTitleHorizontalInset)
+                }
+                SettingsGroup {
+                    SettingsRowContent(
+                        title: "Edge light",
+                        subtitle: "Glows around the screen edges when it's too dark to see your face.",
+                        subtitleMaxWidth: SettingsMetrics.rowSubtitleMaxWidth
+                    ) {
+                        GlanceToggle(isOn: $settings.edgeLightEnabled)
+                    }
+                    SettingsGroupDivider()
+                    SettingsOptionSliderRowContent(
+                        title: "Turn on when",
+                        stepLabels: EdgeLightSensitivity.allCases.map(\.title),
+                        index: edgeLightSensitivityIndex,
+                        stopCount: EdgeLightSensitivity.allCases.count
+                    )
+                    .opacity(settings.edgeLightEnabled ? 1 : 0.4)
+                    .allowsHitTesting(settings.edgeLightEnabled)
+                }
+            }
         }
     }
 
@@ -120,6 +141,37 @@ struct RecognitionSettingsPage: View {
             get: { detectionDistanceLevel.sliderIndex },
             set: { settings.minimumFaceWidth = DetectionDistanceLevel.from(sliderIndex: $0).minimumFaceWidth }
         )
+    }
+
+    // MARK: - Edge light
+
+    private var edgeLightSensitivityIndex: Binding<Double> {
+        Binding(
+            get: { settings.edgeLightSensitivity.sliderIndex },
+            set: { settings.edgeLightSensitivity = EdgeLightSensitivity.from(sliderIndex: $0) }
+        )
+    }
+
+    /// Shows the edge light for a few seconds; filled and accent-tinted while it's up.
+    private var edgeLightPreviewButton: some View {
+        Button(action: previewEdgeLight) {
+            Image(systemName: isPreviewingEdgeLight ? "eye.fill" : "eye")
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(isPreviewingEdgeLight ? GlanceTheme.accent : SettingsMetrics.textTertiary)
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(.plain)
+        .disabled(isPreviewingEdgeLight)
+        .help("Preview edge light")
+        .accessibilityLabel("Preview edge light")
+    }
+
+    private func previewEdgeLight() {
+        isPreviewingEdgeLight = true
+        Task {
+            await EdgeLightController.shared.preview()
+            isPreviewingEdgeLight = false
+        }
     }
 
     // MARK: - Actions
@@ -171,15 +223,18 @@ private enum MatchConfidenceLevel: Int, CaseIterable {
     }
 }
 
-/// The three selectable points on the "Detection distance" slider.
+/// The four selectable points on the "Detection distance" slider. Each
+/// step out lowers the smallest face (as a fraction of frame width) that
+/// counts as someone sitting at the Mac.
 private enum DetectionDistanceLevel: Int, CaseIterable {
-    case close, standard, far
+    case close, standard, far, farther
 
     var title: String {
         switch self {
         case .close: return "Close"
         case .standard: return "Default"
         case .far: return "Far"
+        case .farther: return "Farther"
         }
     }
 
@@ -188,6 +243,7 @@ private enum DetectionDistanceLevel: Int, CaseIterable {
         case .close: return 0.23
         case .standard: return 0.19
         case .far: return 0.15
+        case .farther: return 0.11
         }
     }
 

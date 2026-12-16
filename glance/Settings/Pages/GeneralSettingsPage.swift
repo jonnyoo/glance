@@ -9,6 +9,7 @@ import SwiftUI
 struct GeneralSettingsPage: View {
     @Bindable var coordinator: FaceUnlockCoordinator
     @Bindable var pocController: POCController
+    var permissionMonitor: PermissionMonitor
     @Bindable private var settings = GlanceSettings.shared
 
     @State private var launchAtLoginEnabled = LaunchAtLogin.isEnabled
@@ -30,26 +31,31 @@ struct GeneralSettingsPage: View {
         settings.unlockTriggers.contains(.onSpace) && inputMonitoring != .granted
     }
 
-    /// Dev-only: under Xcode the reading above is Xcode's permission, not
-    /// glance's, so it's meaningless. See `SpaceKeyMonitor.isLaunchedByXcode`.
-    private var hasInheritedXcodePermission: Bool {
-        settings.unlockTriggers.contains(.onSpace) && SpaceKeyMonitor.isLaunchedByXcode
-    }
-
     var body: some View {
-        ZStack(alignment: .top) {
-            lockedState
-                .opacity(isSessionUnlocked ? 0 : 1)
-                .allowsHitTesting(!isSessionUnlocked)
-                .accessibilityHidden(isSessionUnlocked)
+        VStack(alignment: .leading, spacing: SettingsMetrics.rowSpacing) {
+            // Absent entirely (not just empty) when nothing is missing. Outside the lock ZStack so it also shows while locked.
+            if !permissionMonitor.missing.isEmpty {
+                missingPermissionsBanner
+            }
 
-            unlockedState
-                .opacity(isSessionUnlocked ? 1 : 0)
-                .allowsHitTesting(isSessionUnlocked)
-                .accessibilityHidden(!isSessionUnlocked)
+            ZStack(alignment: .top) {
+                lockedState
+                    .opacity(isSessionUnlocked ? 0 : 1)
+                    .allowsHitTesting(!isSessionUnlocked)
+                    .accessibilityHidden(isSessionUnlocked)
+
+                unlockedState
+                    .opacity(isSessionUnlocked ? 1 : 0)
+                    .allowsHitTesting(isSessionUnlocked)
+                    .accessibilityHidden(!isSessionUnlocked)
+            }
         }
         .animation(SettingsMetrics.stateTransitionAnimation, value: isSessionUnlocked)
-        .onAppear { pocController.refreshCredentialStatus() }
+        .animation(SettingsMetrics.stateTransitionAnimation, value: permissionMonitor.missing)
+        .onAppear {
+            pocController.refreshCredentialStatus()
+            permissionMonitor.refresh()
+        }
         // The password prompt runs in the notch, outside this view's hierarchy,
         // so refresh the session state when that flow finishes.
         .onChange(of: NotchOverlayController.shared.phase) { _, newPhase in
@@ -58,17 +64,39 @@ struct GeneralSettingsPage: View {
         }
     }
 
+    // MARK: - Missing permissions
+
+    private var missingPermissionsBanner: some View {
+        SettingsGroup {
+            ForEach(Array(permissionMonitor.missing.enumerated()), id: \.element) { index, permission in
+                if index > 0 { SettingsGroupDivider() }
+                HStack(alignment: .center, spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(GlanceTheme.statusDenied)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(permission.title)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(SettingsMetrics.textPrimary)
+                        Text(permission.detail)
+                            .font(.system(size: 12))
+                            .foregroundStyle(SettingsMetrics.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    SettingsActionButton(title: "Open Settings") {
+                        permissionMonitor.grant(permission)
+                    }
+                }
+                .padding(.horizontal, SettingsMetrics.rowHorizontalInset)
+                .padding(.vertical, 10)
+            }
+        }
+    }
+
     // MARK: - Locked
 
     private var lockedState: some View {
-        SettingsEmptyStateView(
-            icon: "lock.fill",
-            message: "Session locked",
-            buttonTitle: isUnlocking ? "Authenticating…" : "Unlock session",
-            isButtonEnabled: !isUnlocking,
-            caption: sessionError,
-            action: unlock
-        )
+        GlanceOffStateView(isUnlocking: isUnlocking, error: sessionError, action: unlock)
     }
 
     // MARK: - Unlocked
@@ -125,9 +153,7 @@ struct GeneralSettingsPage: View {
             if let launchAtLoginError {
                 SettingsCaption(text: launchAtLoginError)
             }
-            if hasInheritedXcodePermission {
-                SettingsCaption(text: "Running from Xcode — permission checks resolve against Xcode’s grants, not glance’s, so this reading is meaningless. Launch glance.app on its own to see the real state.")
-            } else if needsInputMonitoring {
+            if needsInputMonitoring {
                 inputMonitoringNotice()
             }
 
@@ -144,6 +170,10 @@ struct GeneralSettingsPage: View {
                     SettingsGroupDivider()
                     SettingsRowContent(title: "Haptic feedback") {
                         GlanceToggle(isOn: $settings.hapticFeedbackEnabled)
+                    }
+                    SettingsGroupDivider()
+                    SettingsRowContent(title: "Play sound on unlock") {
+                        GlanceToggle(isOn: $settings.playUnlockSound)
                     }
                     SettingsGroupDivider()
                     SettingsSteppedSliderRowContent(
@@ -239,7 +269,7 @@ struct GeneralSettingsPage: View {
 
     private var displayLabel: String {
         guard let targetID = settings.preferredDisplayID else { return "Main display" }
-        if let connected = screens.first(where: { $0.stableDisplayID == targetID }) {
+        if let connected = screens.first(where: { $0.matches(storedDisplayID: targetID) }) {
             return connected.localizedName
         }
         // Picked, but not currently connected — say so rather than showing

@@ -31,7 +31,7 @@ enum SecureCredentialError: LocalizedError {
         case .decryptionFailed:
             return "Decryption failed. The stored credential may be corrupted."
         case .sessionKeyUnavailable:
-            return "The session key is missing, but encrypted data still exists that only it could read. Nothing has been deleted. Remove the stored password on the Password tab to clear both and start fresh."
+            return "Glance's data was encrypted on another Mac (ex. before a migration or Time Machine restore) and can't be read here. Clear all data on the About page to set Glance up again."
         }
     }
 }
@@ -148,27 +148,32 @@ enum SecureCredentialManager {
         return KeychainManager.exists(account: passwordBlobAccount)
     }
 
-    /// Prompts Touch ID and unwraps the session key, creating it Touch-ID-gated on first run. Caches only after a real gated
-    /// read-back succeeds — `SecItemAdd` alone returns success even if the user hit Cancel on the auth UI, and bridging
-    /// `LAContext.evaluatePolicy` synchronously via a semaphore deadlocks the thread pool and crashes the process.
-    /// Must succeed before `savePassword`/`readPassword`. Blocking; call from a background task.
-    nonisolated static func unlockSession(reason: String) throws {
+    /// Prompts Touch ID (or the Mac password) exactly once, then unwraps the session key — creating it Touch-ID-gated on first
+    /// run. Must succeed before `savePassword`/`readPassword`.
+    nonisolated static func unlockSession(reason: String) async throws {
         if cachedKey() != nil { return }
 
-        // The existence check, not the read, decides whether a key gets created (load-bearing): a cancelled Touch ID prompt on
-        // a user-presence item reports `errSecItemNotFound`, indistinguishable from no key — deciding on the read's error would
-        // mint a fresh key (destroying the one that decrypts existing data) on every mis-tap.
-        if KeychainManager.exists(account: sessionKeyAccount) {
-            let context = LAContext()
-            context.localizedReason = reason
+        let context = LAContext()
+        do {
+            _ = try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
+        } catch {
+            throw KeychainError.authenticationFailed
+        }
+
+        // With an already-authenticated context this read can't prompt or be cancelled, so `itemNotFound` genuinely means
+        // there is no key — unlike an interactive lookup, where a cancelled prompt also reported `errSecItemNotFound`.
+        do {
             let data = try KeychainManager.read(account: sessionKeyAccount, context: context)
             setCachedKey(SymmetricKey(data: data))
             return
+        } catch KeychainError.itemNotFound {
+            // Fall through to first-run creation.
         }
 
         // No key at all, but minting one is still destructive if data is already encrypted under a previous key (e.g. a
         // re-signed dev build) — refuse rather than silently render it unreadable forever.
         guard !hasSessionEncryptedData else {
+            setSessionKeyMissing(true)
             throw SecureCredentialError.sessionKeyUnavailable
         }
 
@@ -183,10 +188,9 @@ enum SecureCredentialManager {
             accessControl: access
         )
 
-        // Read back through the gated path rather than trusting the write — only a real read proves authentication happened.
-        let readBackContext = LAContext()
-        readBackContext.localizedReason = reason
-        let data = try KeychainManager.read(account: sessionKeyAccount, context: readBackContext)
+        // Read back through the gated path rather than trusting the write — proves the item is really readable with this
+        // authentication. Reuses `context`, so no second prompt.
+        let data = try KeychainManager.read(account: sessionKeyAccount, context: context)
         setCachedKey(SymmetricKey(data: data))
     }
 
@@ -248,6 +252,25 @@ enum SecureCredentialManager {
         return .unlocked
     }
 
+    /// True once `unlockSession` has found encrypted data with no session key to read it — the state it refuses with
+    /// `.sessionKeyUnavailable`. Typical after Migration Assistant or a Time Machine restore: the key is `ThisDeviceOnly` and
+    /// stays on the old Mac, while the face store file (and possibly the password blob) comes across. Nothing can ever read
+    /// that data again, so the only way forward is clearing it.
+    ///
+    /// Recorded by the unlock rather than queried, deliberately: an interactive lookup of the user-presence session key raises
+    /// its own Touch ID prompt, and the unlock's already-authenticated read is the one that proves the key is really gone.
+    nonisolated static var isSessionKeyMissing: Bool {
+        sessionLock.lock(); defer { sessionLock.unlock() }
+        return _sessionKeyMissing
+    }
+
+    nonisolated(unsafe) private static var _sessionKeyMissing = false
+
+    nonisolated private static func setSessionKeyMissing(_ missing: Bool) {
+        sessionLock.lock(); defer { sessionLock.unlock() }
+        _sessionKeyMissing = missing
+    }
+
     /// Clears the cached session key. Next save/read requires Touch ID again.
     nonisolated static func lockSession() {
         setCachedKey(nil)
@@ -281,6 +304,7 @@ enum SecureCredentialManager {
         try KeychainManager.delete(account: loginKeyAccount)
         try KeychainManager.delete(account: passwordBlobAccount)
         try KeychainManager.delete(account: sessionKeyAccount)
+        setSessionKeyMissing(false)
         setCachedKey(nil)
     }
 }

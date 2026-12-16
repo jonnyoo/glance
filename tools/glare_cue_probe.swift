@@ -40,9 +40,17 @@ import ImageIO
 @main
 struct GlareCueProbe {
     static func main() {
-        let paths = CommandLine.arguments.dropFirst()
+        var arguments = Array(CommandLine.arguments.dropFirst())
+        // `--overlay DIR`: also write each image's Face Lab-style mask overlay (red specular, cyan sheen,
+        // yellow excluded glare, dimmed outside the face oval) to DIR as <name>.overlay.png.
+        var overlayDirectory: URL?
+        if let flag = arguments.firstIndex(of: "--overlay"), flag + 1 < arguments.count {
+            overlayDirectory = URL(fileURLWithPath: arguments[flag + 1], isDirectory: true)
+            arguments.removeSubrange(flag...(flag + 1))
+        }
+        let paths = arguments
         guard !paths.isEmpty else {
-            print("Usage: glare_cue_probe <image1> <image2> ...")
+            print("Usage: glare_cue_probe [--overlay DIR] <image1> <image2> ...")
             print("Prints the GlareSample and resulting cue level for each image.")
             exit(1)
         }
@@ -56,9 +64,21 @@ struct GlareCueProbe {
                 print("Skipping \(path): couldn't load as an image.")
                 continue
             }
-            guard let sample = GlareCueExtractor.extract(faceCrop: image) else {
+            // No landmarks offline: assume the face is centered with renderCrop's ~1.3x margin around it.
+            let mask = GlareFaceMask.wholeCrop(width: image.width, height: image.height)
+            guard let (sample, overlay) = GlareCueExtractor.analyze(
+                faceCrop: image, mask: mask, renderOverlay: overlayDirectory != nil
+            ) else {
                 print("Skipping \(path): extraction failed.")
                 continue
+            }
+            if let overlayDirectory, let overlay {
+                let name = (url.deletingPathExtension().lastPathComponent) + ".overlay.png"
+                let destinationURL = overlayDirectory.appendingPathComponent(name)
+                if let destination = CGImageDestinationCreateWithURL(destinationURL as CFURL, "public.png" as CFString, 1, nil) {
+                    CGImageDestinationAddImage(destination, overlay, nil)
+                    CGImageDestinationFinalize(destination)
+                }
             }
             // Routed through the real cue function rather than recomputed
             // here, so this can never drift from what the app actually does.
@@ -97,6 +117,9 @@ struct GlareCueProbe {
         printRow("crop px", "%.0f") { Float(rows[$0].sample.cropPixelWidth) }
         printRow("specular %", "%.4f") { rows[$0].sample.specularFraction }
         printRow("specular cluster", "%.4f") { rows[$0].sample.specularClusterRatio }
+        printRow("mask coverage", "%.3f") { rows[$0].sample.maskCoverage }
+        printRow("sheen %", "%.4f") { rows[$0].sample.sheenFraction }
+        printRow("sheen blob %", "%.4f") { rows[$0].sample.sheenBlobFraction }
         printRow("cue level", "%.3f") { rows[$0].level }
         printRow("confidence", "%.3f") { rows[$0].confidence }
 

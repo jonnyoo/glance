@@ -10,16 +10,17 @@
 //        glance/Liveness/LandmarkGeometry.swift \
 //        glance/Liveness/GeometryLiveness.swift \
 //        glance/Liveness/GlareCue.swift \
+//        glance/Liveness/GlareCueExtractor.swift \
 //        glance/Liveness/LivenessCues.swift \
 //        glance/Liveness/LivenessScoring.swift \
 //        glance/Liveness/LivenessAnalyzer.swift \
 //        tools/liveness_selftest.swift \
 //      && /tmp/liveness_selftest
 //
-//  `GlareCueExtractor.swift` (the pixel-facing half that produces a
-//  `GlareSample` from a camera frame) is deliberately excluded, same
-//  reasoning as `LivenessFeatures.swift` below — this file constructs
-//  `LivenessFrame`s directly, supplying `GlareSample`s by hand.
+//  `GlareCueExtractor.swift` is CoreGraphics-only, so it's included: the
+//  glare-mask tests below run it on synthetic images (a light behind the
+//  head, a white collar) to prove off-face glare never counts. The decision
+//  model tests still supply `GlareSample`s by hand.
 //
 //  Deliberately NOT `LivenessFeatures.swift` — that file's extractor takes
 //  a `FaceRecognitionResult`, which drags in `FaceRecognitionPipeline`,
@@ -45,6 +46,7 @@
 //
 
 import Foundation
+import CoreGraphics
 
 // MARK: - Face template
 
@@ -383,6 +385,7 @@ struct LivenessSelfTest {
         runGeometryTests()
         runDecisionModelTests()
         runAbstentionTests()
+        runGlareMaskTests()
         print("\nAll liveness self-tests passed.")
     }
 
@@ -619,5 +622,171 @@ struct LivenessSelfTest {
             )
         }
         print("PASS: every cue abstains when it has no data to read.")
+    }
+
+    // MARK: - Glare mask
+
+    /// A synthetic face in crop pixels (top-left origin, y down) on a 400x400 crop: eyes at y=160,
+    /// brows at y=130, jawline from the temples (y=150) round to the chin at y=330.
+    private static func syntheticFaceMask(rolledBy roll: CGFloat = 0, withEyesAndMouth: Bool = false) -> GlareFaceMask {
+        let pivot = CGPoint(x: 200, y: 200)
+        func rolled(_ p: CGPoint) -> CGPoint {
+            let dx = p.x - pivot.x, dy = p.y - pivot.y
+            return CGPoint(x: pivot.x + dx * cos(roll) - dy * sin(roll), y: pivot.y + dx * sin(roll) + dy * cos(roll))
+        }
+        let contour = (0...16).map { i -> CGPoint in
+            let t = CGFloat(i) / 16 * .pi
+            return rolled(CGPoint(x: 200 - 100 * cos(t), y: 150 + 180 * sin(t)))
+        }
+        let brows = [CGPoint(x: 130, y: 132), CGPoint(x: 160, y: 128), CGPoint(x: 240, y: 128), CGPoint(x: 270, y: 132)].map(rolled)
+        let eyeOutlines = withEyesAndMouth ? [
+            [CGPoint(x: 120, y: 160), CGPoint(x: 140, y: 153), CGPoint(x: 160, y: 160), CGPoint(x: 140, y: 166)].map(rolled),
+            [CGPoint(x: 240, y: 160), CGPoint(x: 260, y: 153), CGPoint(x: 280, y: 160), CGPoint(x: 260, y: 166)].map(rolled),
+        ] : []
+        let innerMouth = withEyesAndMouth
+            ? [CGPoint(x: 175, y: 280), CGPoint(x: 200, y: 274), CGPoint(x: 225, y: 280), CGPoint(x: 200, y: 290)].map(rolled)
+            : []
+        guard let mask = GlareFaceMask.fit(
+            contour: contour, brows: brows, eyes: (rolled(CGPoint(x: 260, y: 160)), rolled(CGPoint(x: 140, y: 160))),
+            eyeOutlines: eyeOutlines, innerMouth: innerMouth
+        ) else {
+            fatalError("FAIL: a well-formed synthetic face should fit a glare mask.")
+        }
+        return mask
+    }
+
+    /// Skin-toned 400x400 crop with white rectangles at `whiteRects` and colored `patches` (top-left-origin coordinates).
+    private static func syntheticCrop(
+        whiteRects: [CGRect] = [], patches: [(rect: CGRect, rgb: (CGFloat, CGFloat, CGFloat))] = []
+    ) -> CGImage {
+        let size = 400
+        guard let context = CGContext(
+            data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { fatalError("FAIL: couldn't create a synthetic crop context.") }
+        context.setFillColor(red: 0.78, green: 0.6, blue: 0.48, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: size, height: size))
+        context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+        for rect in whiteRects {
+            // CGContext draws y-up; the mask and extractor read y-down.
+            context.fill(CGRect(x: rect.minX, y: CGFloat(size) - rect.maxY, width: rect.width, height: rect.height))
+        }
+        for patch in patches {
+            context.setFillColor(red: patch.rgb.0, green: patch.rgb.1, blue: patch.rgb.2, alpha: 1)
+            let rect = patch.rect
+            context.fill(CGRect(x: rect.minX, y: CGFloat(size) - rect.maxY, width: rect.width, height: rect.height))
+        }
+        guard let image = context.makeImage() else { fatalError("FAIL: couldn't render a synthetic crop.") }
+        return image
+    }
+
+    private static func runGlareMaskTests() {
+        print("")
+
+        // Geometry: full weight on the nose, nothing below the chin, beside the head, or in the corner.
+        for roll in [CGFloat(0), 0.35] {
+            let mask = syntheticFaceMask(rolledBy: roll)
+            let label = roll == 0 ? "upright" : "rolled"
+            precondition(mask.weight(x: 200, y: 220) == 1, "FAIL (\(label)): the nose should carry full weight.")
+            precondition(mask.weight(x: 200, y: 360) == 0, "FAIL (\(label)): below the chin (collar) must carry no weight.")
+            precondition(mask.weight(x: 40, y: 170) == 0, "FAIL (\(label)): beside the head must carry no weight.")
+            precondition(mask.weight(x: 380, y: 20) == 0, "FAIL (\(label)): the crop's corner must carry no weight.")
+            let rim = mask.weight(x: mask.center.x + mask.semiAxisX * 0.9 * cos(roll), y: mask.center.y + mask.semiAxisX * 0.9 * sin(roll))
+            precondition(rim > 0 && rim < 1, "FAIL (\(label)): the oval's rim should be partially weighted, got \(rim).")
+        }
+        print("PASS: the face oval weights the face's core fully, its rim partially, and the collar/background not at all.")
+
+        // Eye whites and teeth: bright, colorless, sharply bounded, on every live face — cut out of the mask.
+        let featured = syntheticFaceMask(withEyesAndMouth: true)
+        let whites = syntheticCrop(patches: [
+            (CGRect(x: 125, y: 155, width: 30, height: 9), (0.93, 0.92, 0.94)),
+            (CGRect(x: 245, y: 155, width: 30, height: 9), (0.93, 0.92, 0.94)),
+            (CGRect(x: 180, y: 276, width: 40, height: 10), (0.95, 0.94, 0.92)),
+        ])
+        guard let whitesSample = GlareCueExtractor.extract(faceCrop: whites, mask: featured) else {
+            fatalError("FAIL: extractor failed on the eye-whites synthetic crop.")
+        }
+        precondition(featured.weight(x: 140, y: 160) == 0 && featured.weight(x: 200, y: 281) == 0,
+                     "FAIL: eye and mouth centers should be cut out of the mask.")
+        precondition(whitesSample.specularFraction == 0 && whitesSample.sheenFraction == 0,
+                     "FAIL: eye whites/teeth leaked into the glare cue (specular \(whitesSample.specularFraction), sheen \(whitesSample.sheenFraction)).")
+        print("PASS: eye whites and teeth are cut out of the measurement.")
+
+        // Pixels: a ceiling light top-right, a white earbud beside the jaw, and a white collar must not count.
+        let mask = syntheticFaceMask()
+        let offFace = syntheticCrop(whiteRects: [
+            CGRect(x: 320, y: 0, width: 80, height: 90),    // light behind the head
+            CGRect(x: 70, y: 190, width: 18, height: 30),   // earbud
+            CGRect(x: 0, y: 350, width: 400, height: 50),   // white shirt collar
+        ])
+        guard let offFaceSample = GlareCueExtractor.extract(faceCrop: offFace, mask: mask) else {
+            fatalError("FAIL: extractor failed on the off-face synthetic crop.")
+        }
+        precondition(offFaceSample.specularFraction == 0, "FAIL: off-face glare leaked into the measurement (\(offFaceSample.specularFraction)).")
+        let offFaceFrames = (0..<8).map { makeCueFrame(at: Double($0) * 0.05, glare: offFaceSample) }
+        precondition(!evaluate(offFaceFrames, mode: .light).decision.isDenied, "FAIL: off-face glare should not deny.")
+        print("PASS: a light behind the head, an earbud, and a white collar contribute nothing to the glare cue.")
+
+        // Pixels: a screen-glare blob across the cheek and nose still counts, and still denies.
+        let onFace = syntheticCrop(whiteRects: [CGRect(x: 170, y: 190, width: 70, height: 60)])
+        guard let onFaceSample = GlareCueExtractor.extract(faceCrop: onFace, mask: mask) else {
+            fatalError("FAIL: extractor failed on the on-face synthetic crop.")
+        }
+        let onFaceFrames = (0..<8).map { makeCueFrame(at: Double($0) * 0.05, glare: onFaceSample) }
+        guard case .denied(.glossGlare) = evaluate(onFaceFrames, mode: .light).decision else {
+            fatalError("FAIL: a glare blob on the face should still deny (fraction \(onFaceSample.specularFraction), cluster \(onFaceSample.specularClusterRatio)).")
+        }
+        print(String(format: "PASS: glare on the face itself still denies (fraction %.3f, cluster %.2f).", onFaceSample.specularFraction, onFaceSample.specularClusterRatio))
+
+        runSheenTests(mask: mask)
+    }
+
+    /// Sheen: a screen reflected in a phone's glass is a tinted veil — never clipped white — so it must be caught
+    /// by its color departing from the skin's, while normal lighting variation on a real face must not be.
+    private static func runSheenTests(mask: GlareFaceMask) {
+        func sample(_ name: String, _ image: CGImage) -> GlareSample {
+            guard let sample = GlareCueExtractor.extract(faceCrop: image, mask: mask) else {
+                fatalError("FAIL: extractor failed on the \(name) synthetic crop.")
+            }
+            return sample
+        }
+        func denies(_ sample: GlareSample) -> Bool {
+            let frames = (0..<8).map { makeCueFrame(at: Double($0) * 0.05, glare: sample) }
+            if case .denied(.glossGlare) = evaluate(frames, mode: .light).decision { return true }
+            return false
+        }
+
+        // A lavender UI bar reflected across the nose (Face Lab's own measurement of this case: (187,172,207)
+        // over warm skin) — no pixel is anywhere near white, so only sheen can see it.
+        let reflection = sample("reflected bar", syntheticCrop(patches: [
+            (CGRect(x: 145, y: 200, width: 110, height: 22), (0.78, 0.72, 0.86)),
+        ]))
+        precondition(reflection.specularFraction == 0, "FAIL: the reflected bar shouldn't register as specular.")
+        precondition(denies(reflection), "FAIL: a reflected screen bar on the face should deny (sheen blob \(reflection.sheenBlobFraction)).")
+        print(String(format: "PASS: a tinted screen reflection on the face denies via sheen (blob %.3f of the face).", reflection.sheenBlobFraction))
+
+        // Brighter but still skin-colored: a cheek nearer the lamp. Not a reflection.
+        let litCheek = sample("lit cheek", syntheticCrop(patches: [
+            (CGRect(x: 120, y: 190, width: 70, height: 70), (0.92, 0.72, 0.58)),
+        ]))
+        precondition(litCheek.sheenFraction == 0 && !denies(litCheek), "FAIL: a brighter skin-colored cheek is not sheen (\(litCheek.sheenFraction)).")
+        print("PASS: a brighter but skin-colored cheek is not sheen.")
+
+        // One side lit evenly by a cool source (the Mac's screen in a dark room): cooler, but not brighter than its
+        // surroundings — no reflection's added light, so it must not count.
+        let coolSide = sample("cool-lit side", syntheticCrop(patches: [
+            (CGRect(x: 100, y: 40, width: 90, height: 300), (0.68, 0.66, 0.76)),
+        ]))
+        precondition(!denies(coolSide), "FAIL: an evenly cool-lit side of the face should not deny (sheen blob \(coolSide.sheenBlobFraction)).")
+        print(String(format: "PASS: an evenly cool-lit side of the face does not deny (sheen blob %.3f).", coolSide.sheenBlobFraction))
+
+        // Skin's own shine: a dozen small grayish highlights. Sheen-colored, but scattered, so no single region is big.
+        let shineSpots = (0..<12).map { i -> (rect: CGRect, rgb: (CGFloat, CGFloat, CGFloat)) in
+            (CGRect(x: 135 + CGFloat(i % 4) * 38, y: 110 + CGFloat(i / 4) * 70, width: 6, height: 6), (0.92, 0.9, 0.88))
+        }
+        let shine = sample("skin shine", syntheticCrop(patches: shineSpots))
+        precondition(shine.sheenFraction > 0, "FAIL: the shine spots should register as sheen pixels.")
+        precondition(!denies(shine), "FAIL: scattered skin shine should not deny (sheen blob \(shine.sheenBlobFraction)).")
+        print(String(format: "PASS: scattered skin shine registers (%.3f) but stays far below the blob gate (%.4f).", shine.sheenFraction, shine.sheenBlobFraction))
     }
 }
