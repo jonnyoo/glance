@@ -217,16 +217,22 @@ enum SecureCredentialManager {
         try KeychainManager.save(account: loginKeyAccount, data: key.withUnsafeBytes { Data($0) })
     }
 
-    /// Never prompts. Returns `false` and leaves the session locked when the user hasn't opted in, or the copy can't be read
-    /// (e.g. the keychain is still locked). A copy that fails to decrypt the stored password is deleted rather than trusted.
-    /// Blocking; call from a background task.
-    nonisolated static func unlockSessionFromLoginKey() -> Bool {
-        if cachedKey() != nil { return true }
+    /// Never prompts. Leaves the session locked when the user hasn't opted in, or the copy can't be read. `.keychainLocked`
+    /// means the copy is there but the Mac is still locked, so it's worth trying again once it isn't. A copy that fails to
+    /// decrypt the stored password is deleted rather than trusted. Blocking; call from a background task.
+    nonisolated static func unlockSessionFromLoginKey() -> LaunchSessionUnlock.Outcome {
+        if cachedKey() != nil { return .unlocked }
         migrateLegacyStorageIfNeeded()
-        guard KeychainManager.exists(account: sessionKeyAccount),
-              let data = try? KeychainManager.read(account: loginKeyAccount),
-              data.count == SymmetricKeySize.bits256.bitCount / 8
-        else { return false }
+        guard KeychainManager.exists(account: sessionKeyAccount) else { return .unavailable }
+        let data: Data
+        do {
+            data = try KeychainManager.read(account: loginKeyAccount)
+        } catch KeychainError.osStatus(errSecInteractionNotAllowed) {
+            return .keychainLocked
+        } catch {
+            return .unavailable
+        }
+        guard data.count == SymmetricKeySize.bits256.bitCount / 8 else { return .unavailable }
 
         let key = SymmetricKey(data: data)
         if let ciphertext = try? KeychainManager.read(account: passwordBlobAccount) {
@@ -234,12 +240,12 @@ enum SecureCredentialManager {
                   var plaintext = try? AES.GCM.open(sealed, using: key)
             else {
                 try? KeychainManager.delete(account: loginKeyAccount)
-                return false
+                return .unavailable
             }
             plaintext.resetBytes(in: 0..<plaintext.count)
         }
         setCachedKey(key)
-        return true
+        return .unlocked
     }
 
     /// Clears the cached session key. Next save/read requires Touch ID again.

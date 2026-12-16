@@ -54,12 +54,15 @@ final class POCController {
         }
     }
 
-    /// Silent launch-time unlock for users who opted in to unlocking at login. Never prompts; stays locked otherwise.
+    @ObservationIgnored private lazy var launchUnlock = LaunchSessionUnlock(
+        attempt: { SecureCredentialManager.unlockSessionFromLoginKey() },
+        onAttempt: { [weak self] in self?.refreshCredentialStatus() }
+    )
+
+    /// Silent launch-time unlock for users who opted in to unlocking at login. Never prompts; stays locked otherwise. If the
+    /// Mac is still locked at launch (as after a macOS update), it finishes when the screen is first unlocked.
     func unlockSessionAtLaunch() async {
-        _ = await Task.detached(priority: .userInitiated) {
-            SecureCredentialManager.unlockSessionFromLoginKey()
-        }.value
-        refreshCredentialStatus()
+        await launchUnlock.start()
     }
 
     /// Throws so the toggle can revert itself; the state is re-read from the keychain either way.
@@ -69,6 +72,7 @@ final class POCController {
     }
 
     func lockSession() {
+        launchUnlock.cancel()
         SecureCredentialManager.lockSession()
         isSessionUnlocked = false
     }
