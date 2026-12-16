@@ -15,6 +15,7 @@ cases = {
                    "glance/FaceEnrollmentStore.swift", TESTS + "enrollment_selftest.swift"],
     "injection": ["glance/KeystrokeInjector.swift", TESTS + "injection_selftest.swift"],
     "trigger": ["glance/LockTriggerRetry.swift", TESTS + "trigger_selftest.swift"],
+    "launch-unlock": ["glance/LaunchSessionUnlock.swift", TESTS + "launch_unlock_selftest.swift"],
     "liveness": ["glance/Liveness/" + name + ".swift" for name in
                  ("LandmarkGeometry", "GeometryLiveness", "GlareCue", "LivenessCues", "LivenessScoring", "LivenessAnalyzer")]
                  + ["tools/liveness_selftest.swift"],

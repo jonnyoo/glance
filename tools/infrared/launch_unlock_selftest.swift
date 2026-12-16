@@ -1,0 +1,72 @@
+import Foundation
+
+@main struct LaunchUnlockSelfTest {
+    /// Scripted outcomes, one per attempt; the last one repeats.
+    final class Script: @unchecked Sendable {
+        private let lock = NSLock()
+        private var outcomes: [LaunchSessionUnlock.Outcome]
+        private(set) var attempts = 0
+        init(_ outcomes: LaunchSessionUnlock.Outcome...) { self.outcomes = outcomes }
+        func next() -> LaunchSessionUnlock.Outcome {
+            lock.lock(); defer { lock.unlock() }
+            attempts += 1
+            return outcomes.count > 1 ? outcomes.removeFirst() : outcomes[0]
+        }
+    }
+
+    @MainActor static func main() async {
+        func run(_ script: Script, then body: (LaunchSessionUnlock, () async -> Void, () -> Int) async -> Void) async {
+            let center = NotificationCenter()
+            var refreshes = 0
+            let unlock = LaunchSessionUnlock(center: center, attempt: { script.next() }, onAttempt: { refreshes += 1 })
+            await unlock.start()
+            await body(unlock, {
+                center.post(name: LaunchSessionUnlock.screenUnlocked, object: nil)
+                try? await Task.sleep(for: .milliseconds(100))
+            }, { refreshes })
+        }
+
+        // Regression (macOS 27.3 update): macOS logs the user in behind the lock screen to finish an update, so Glance
+        // launches before the keychain opens. The first screen unlock must finish the job, with no prompt.
+        var script = Script(.keychainLocked, .unlocked)
+        await run(script) { unlock, unlockScreen, refreshes in
+            precondition(unlock.isPending && script.attempts == 1)
+            await unlockScreen()
+            precondition(!unlock.isPending && script.attempts == 2 && refreshes() == 2)
+            await unlockScreen()
+            precondition(script.attempts == 2, "later screen unlocks must not reopen a session locked on purpose")
+        }
+
+        // An ordinary login works first time and never listens again.
+        script = Script(.unlocked)
+        await run(script) { unlock, unlockScreen, _ in
+            await unlockScreen()
+            precondition(!unlock.isPending && script.attempts == 1)
+        }
+
+        // Not opted in (or the copy was rejected): waiting can't help.
+        script = Script(.unavailable)
+        await run(script) { unlock, unlockScreen, _ in
+            await unlockScreen()
+            precondition(!unlock.isPending && script.attempts == 1)
+        }
+
+        // Still locked at the first notification: stays pending for the next one.
+        script = Script(.keychainLocked, .keychainLocked, .unlocked)
+        await run(script) { unlock, unlockScreen, _ in
+            await unlockScreen()
+            precondition(unlock.isPending && script.attempts == 2)
+            await unlockScreen()
+            precondition(!unlock.isPending && script.attempts == 3)
+        }
+
+        // Locking the session while waiting cancels the wait.
+        script = Script(.keychainLocked, .unlocked)
+        await run(script) { unlock, unlockScreen, _ in
+            unlock.cancel()
+            await unlockScreen()
+            precondition(!unlock.isPending && script.attempts == 1)
+        }
+        print("Launch unlock retry tests passed.")
+    }
+}
