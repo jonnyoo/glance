@@ -399,7 +399,7 @@ final class OnboardingController {
     /// Head angular speed (rad/s) above which a frame is treated as mid-motion.
     private let maxSteadySpeed: Float = 0.8
     /// Frames further apart than this can't measure speed reliably.
-    private let maxSpeedSampleGap: Duration = .milliseconds(300)
+    private let maxSpeedSampleGap: Duration = .milliseconds(600)
     /// Best-of window: while a sector keeps producing good frames, wait this long and keep
     /// the sharpest one, rather than taking the first frame that qualifies.
     private let bestOfWindow: Duration = .milliseconds(250)
@@ -1026,7 +1026,10 @@ final class OnboardingController {
         if let last = poseHistory.last, now - last.at > maxSpeedSampleGap {
             poseHistory = []
         }
-        poseHistory.removeAll { now - $0.at > speedWindow }
+        // Always keep the previous frame: on slower Macs analysis takes longer than
+        // `speedWindow`, and dropping it would leave no baseline, so no frame ever counts as steady.
+        let expired = poseHistory.dropLast().prefix { now - $0.at > speedWindow }.count
+        poseHistory.removeFirst(expired)
         poseHistory.append((yaw, pitch, now))
         guard let oldest = poseHistory.first else { return nil }
         let elapsed = now - oldest.at
