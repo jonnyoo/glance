@@ -49,8 +49,8 @@ final class SessionAutoLocker {
               let lastActivityAt = SecureCredentialManager.lastActivityAt
         else { return }
 
-        // A "Never" preference still loses the in-memory session key on app
-        // relaunch; it only disables the idle-timeout lock while Glance runs.
+        // "Never" only disables this idle-timeout lock; turning Glance off
+        // by hand still requires Touch ID to turn it back on.
         guard let idleLimit = GlanceSettings.shared.autoLockInterval.duration else { return }
         guard Date().timeIntervalSince(lastActivityAt) >= idleLimit else { return }
 

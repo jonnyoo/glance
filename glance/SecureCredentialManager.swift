@@ -2,8 +2,9 @@
 //  SecureCredentialManager.swift
 //  glance
 //
-//  Two-tier storage on KeychainManager: a Touch-ID-gated session key (unwrapped once per launch) wraps an ungated encrypted
-//  password blob, safe to read anytime — including the lock screen, where no app UI exists to host a Touch ID prompt.
+//  Two-tier storage on KeychainManager: a Touch-ID-gated session key wraps an ungated encrypted password blob, safe to read
+//  anytime — including the lock screen, where no app UI exists to host a Touch ID prompt. After the first Touch ID an ungated
+//  copy of the key is remembered, so later launches unlock silently until the session is explicitly locked.
 //  Touch ID authorizes the session; nothing yet authorizes each individual unlock beyond that (face recognition will).
 //
 
@@ -43,6 +44,8 @@ extension Notification.Name {
 
 enum SecureCredentialManager {
     nonisolated private static let sessionKeyAccount = "sessionKey"
+    /// Ungated copy of the session key. Exists only between a successful Touch ID and the next `lockSession()`.
+    nonisolated private static let rememberedKeyAccount = "rememberedSessionKey"
     nonisolated private static let passwordBlobAccount = "encryptedPassword"
 
     // MARK: - Session state (thread-safe via NSLock)
@@ -117,10 +120,16 @@ enum SecureCredentialManager {
         KeychainManager.exists(account: passwordBlobAccount)
     }
 
-    /// Prompts Touch ID (or the Mac password) exactly once, then unwraps the session key — creating it Touch-ID-gated on first
-    /// run. Must succeed before `savePassword`/`readPassword`.
+    /// Restores the remembered session key without a prompt when there is one. Otherwise prompts Touch ID (or the Mac password)
+    /// once, unwraps the session key — creating it Touch-ID-gated on first run — and remembers it for later launches.
+    /// Must succeed before `savePassword`/`readPassword`.
     nonisolated static func unlockSession(reason: String) async throws {
         if cachedKey() != nil { return }
+
+        if let data = try? KeychainManager.read(account: rememberedKeyAccount) {
+            setCachedKey(SymmetricKey(data: data))
+            return
+        }
 
         let context = LAContext()
         do {
@@ -132,8 +141,7 @@ enum SecureCredentialManager {
         // With an already-authenticated context this read can't prompt or be cancelled, so `itemNotFound` genuinely means
         // there is no key — unlike an interactive lookup, where a cancelled prompt also reported `errSecItemNotFound`.
         do {
-            let data = try KeychainManager.read(account: sessionKeyAccount, context: context)
-            setCachedKey(SymmetricKey(data: data))
+            rememberAndCache(try KeychainManager.read(account: sessionKeyAccount, context: context))
             return
         } catch KeychainError.itemNotFound {
             // Fall through to first-run creation.
@@ -156,8 +164,13 @@ enum SecureCredentialManager {
 
         // Read back through the gated path rather than trusting the write — proves the item is really readable with this
         // authentication. Reuses `context`, so no second prompt.
-        let data = try KeychainManager.read(account: sessionKeyAccount, context: context)
-        setCachedKey(SymmetricKey(data: data))
+        rememberAndCache(try KeychainManager.read(account: sessionKeyAccount, context: context))
+    }
+
+    /// Failing to remember isn't an unlock failure — it only means the next launch asks for Touch ID again.
+    nonisolated private static func rememberAndCache(_ keyData: Data) {
+        try? KeychainManager.save(account: rememberedKeyAccount, data: keyData)
+        setCachedKey(SymmetricKey(data: keyData))
     }
 
     /// Checked without needing the key itself, so this stays answerable precisely when the key can't be read.
@@ -185,8 +198,10 @@ enum SecureCredentialManager {
         _sessionKeyMissing = missing
     }
 
-    /// Clears the cached session key. Next save/read requires Touch ID again.
+    /// Clears the cached session key and forgets the remembered copy, so turning Glance off (or the idle limit) sticks across
+    /// relaunches. Next save/read requires Touch ID again.
     nonisolated static func lockSession() {
+        try? KeychainManager.delete(account: rememberedKeyAccount)
         setCachedKey(nil)
     }
 
@@ -209,9 +224,11 @@ enum SecureCredentialManager {
         return plaintext
     }
 
-    /// Deletes both Keychain items and clears the cached session key.
+    /// Deletes every Keychain item and clears the cached session key. The remembered copy goes before the session key: outliving
+    /// it would let new data be encrypted under a key that no longer has a Touch-ID-gated original.
     nonisolated static func deletePassword() throws {
         try KeychainManager.delete(account: passwordBlobAccount)
+        try KeychainManager.delete(account: rememberedKeyAccount)
         try KeychainManager.delete(account: sessionKeyAccount)
         setSessionKeyMissing(false)
         setCachedKey(nil)

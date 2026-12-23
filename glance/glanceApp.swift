@@ -375,8 +375,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         }
     }
 
-    /// The session key lives only in memory, so every launch (including launch at login after a restart) starts locked and
-    /// Glance does nothing until the user authenticates. Asking right away spares them noticing it's off and finding the menu.
+    /// Every launch (including launch at login after a restart) starts locked. Normally this restores the remembered session key
+    /// silently; Touch ID is only asked for when there is none — first launch, or Glance was turned off before quitting.
     /// Skipped when there's nothing to protect yet, so this can never mint a key; cancelling just leaves Glance off.
     private func promptToUnlockSessionAtLaunch() {
         guard !SecureCredentialManager.isSessionUnlocked, SecureCredentialManager.hasSessionEncryptedData else { return }
