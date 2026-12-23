@@ -27,8 +27,8 @@ enum AutoLockInterval: Int, CaseIterable, Identifiable {
         }
     }
 
-    /// `nil` means the session stays open until the app exits or the user
-    /// explicitly locks it; the session key itself is never persisted in memory.
+    /// `nil` means the session stays open, across relaunches too, until the
+    /// user explicitly locks it.
     var duration: TimeInterval? {
         self == .never ? nil : TimeInterval(rawValue) * 24 * 60 * 60
     }
