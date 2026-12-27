@@ -19,8 +19,11 @@ final class NotchWindowController {
     /// The visible panel's frame inside the window, in the hosting view's
     /// top-down coordinates — reported by `NotchOverlayView`.
     private var interactiveContentRect: CGRect?
-    /// Re-checks the cursor while `wantsInteractive`; see `updateMousePassthrough()`.
+    /// Re-checks the cursor while `wantsInteractive` when SkyLight event-shape is unavailable.
     private var cursorPollTimer: Timer?
+    /// Tracks the last SkyLight event-shape rect applied to `window` to avoid redundant IPC.
+    private var hasCustomEventShape = false
+    private var lastEventShapeRect: CGRect?
 
     /// Slack around the visible panel before clicks pass through — keeps a
     /// click on the very edge of the shape (or mid hover-bump) from missing.
@@ -105,12 +108,24 @@ final class NotchWindowController {
 
     // MARK: - Click-through outside the visible panel
 
+    private func clearEventShapeIfNeeded(_ window: NSWindow) {
+        guard hasCustomEventShape else { return }
+        _ = NotchSkyLight.shared?.setEventShape(window, rect: nil)
+        hasCustomEventShape = false
+        lastEventShapeRect = nil
+    }
+
     /// The window's fixed frame is sized for the largest thing it ever shows
     /// (e.g. onboarding's `.enroll` step, plus shadow margin), and `ignoresMouseEvents`
     /// applies to that whole frame — macOS picks which window gets a click from
     /// its frame, not from what's drawn, so a transparent margin still swallows
-    /// clicks. Instead of leaving the flag off for as long as the overlay is
-    /// interactive, it's only off while the cursor is actually over the panel.
+    /// clicks.
+    ///
+    /// Prefer SkyLight's per-window event shape (`SLSSetWindowEventShape`) so
+    /// WindowServer routes clicks/direct touch taps inside the visible panel on
+    /// the very first tap (without requiring cursor hover first) while letting
+    /// clicks outside the panel pass straight through. Fall back to 60 Hz cursor
+    /// polling only if SkyLight event-shape is unavailable.
     private func updateMousePassthrough() {
         guard let window else { return }
         guard wantsInteractive else {
@@ -119,7 +134,39 @@ final class NotchWindowController {
         }
         // Lock screen keeps the original whole-window behaviour: nothing there sits
         // under the notch to click, and hover-to-retry must not regress.
-        guard !isSkyLightDelegated, let rect = interactiveContentRect, let hostView = window.contentView else {
+        if isSkyLightDelegated {
+            clearEventShapeIfNeeded(window)
+            window.ignoresMouseEvents = false
+            return
+        }
+        guard let rect = interactiveContentRect else {
+            window.ignoresMouseEvents = true
+            return
+        }
+        let padded = rect
+            .insetBy(dx: -Self.interactiveRectOutset, dy: -Self.interactiveRectOutset)
+            .intersection(CGRect(origin: .zero, size: window.frame.size))
+            .integral
+        guard !padded.isEmpty else {
+            window.ignoresMouseEvents = true
+            return
+        }
+        if let skyLight = NotchSkyLight.shared, skyLight.supportsEventShape {
+            if !hasCustomEventShape || lastEventShapeRect != padded {
+                if skyLight.setEventShape(window, rect: padded) {
+                    hasCustomEventShape = true
+                    lastEventShapeRect = padded
+                } else {
+                    clearEventShapeIfNeeded(window)
+                }
+            }
+            if hasCustomEventShape {
+                window.ignoresMouseEvents = false
+                return
+            }
+        }
+        clearEventShapeIfNeeded(window)
+        guard let hostView = window.contentView else {
             window.ignoresMouseEvents = false
             return
         }
@@ -127,17 +174,18 @@ final class NotchWindowController {
         let local = hostView.convert(windowPoint, from: nil)
         // `rect` is top-down (SwiftUI); normalise the AppKit point to match.
         let topDown = CGPoint(x: local.x, y: hostView.isFlipped ? local.y : hostView.bounds.height - local.y)
-        let isOverPanel = rect.insetBy(dx: -Self.interactiveRectOutset, dy: -Self.interactiveRectOutset).contains(topDown)
+        let isOverPanel = padded.contains(topDown)
         if window.ignoresMouseEvents == isOverPanel {
             window.ignoresMouseEvents = !isOverPanel
         }
     }
 
-    /// Polls rather than using mouse-moved events: a window ignoring mouse events
-    /// receives none, and a global event monitor doesn't fire for movement over
-    /// this app's own windows.
+    /// Polls only when SkyLight event-shape is unavailable: a window ignoring mouse
+    /// events receives no mouse-moved events, and a global event monitor doesn't fire
+    /// for movement over this app's own windows.
     private func updateCursorPolling() {
-        let shouldPoll = wantsInteractive && (window?.isVisible ?? false)
+        let usesEventShape = NotchSkyLight.shared?.supportsEventShape ?? false
+        let shouldPoll = wantsInteractive && (window?.isVisible ?? false) && !isSkyLightDelegated && !usesEventShape
         if shouldPoll, cursorPollTimer == nil {
             let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.updateMousePassthrough() }
