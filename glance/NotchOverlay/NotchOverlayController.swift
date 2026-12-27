@@ -13,6 +13,10 @@ import AppKit
 import SwiftUI
 import Observation
 
+private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 @Observable
 @MainActor
 final class NotchOverlayController {
@@ -108,7 +112,7 @@ final class NotchOverlayController {
     let collapseAnimationDuration: Duration = .milliseconds(700)
 
     private init() {
-        windowController.contentView = NSHostingView(rootView: NotchOverlayView(controller: self))
+        windowController.contentView = FirstMouseHostingView(rootView: NotchOverlayView(controller: self))
         // A display connecting/disconnecting mid-flow can flip notch vs. pill style.
         windowController.onScreenParametersChanged = { [weak self] in
             guard let self else { return }
