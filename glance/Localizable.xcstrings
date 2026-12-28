@@ -9,6 +9,12 @@
             "state": "translated",
             "value": "和"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " e "
+          }
         }
       }
     },
@@ -19,6 +25,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除后，“%@”将不再被识别，直至你重新录入。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\" non verrà più riconosciuto finché non lo registri di nuovo."
           }
         }
       }
@@ -31,6 +43,12 @@
             "state": "translated",
             "value": "%@ — 在设置中修复"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — Correggi in Impostazioni"
+          }
         }
       }
     },
@@ -41,6 +59,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "已录入 %lld 个面容"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld registrati"
           }
         }
       }
@@ -53,6 +77,12 @@
             "state": "translated",
             "value": "%lld 帧"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld fotogrammi"
+          }
         }
       }
     },
@@ -63,6 +93,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%2$lld 个样本中有 %1$lld 个质量较低"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld di %lld campioni sono di bassa qualità"
           }
         }
       }
@@ -75,6 +111,12 @@
             "state": "translated",
             "value": "%lld 个样本"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld campione/i%@"
+          }
         }
       }
     },
@@ -82,6 +124,12 @@
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld/%lld"
+          }
+        },
+        "it": {
           "stringUnit": {
             "state": "translated",
             "value": "%lld/%lld"
@@ -97,6 +145,12 @@
             "state": "translated",
             "value": "%lld/9 姿态 · %lld 个样本 · 已录入 %@"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld/9 pose · %lld campioni · registrato %@"
+          }
         }
       }
     },
@@ -107,6 +161,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "（ArcFace 不可用——见日志）"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(ArcFace non disponibile: vedi registro)"
           }
         }
       }
@@ -119,6 +179,12 @@
             "state": "translated",
             "value": "检测到矩形设备轮廓覆盖面部——像是举起的手机或平板。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un rettangolo a forma di dispositivo copre il volto: un telefono o un tablet tenuto in mano."
+          }
         }
       }
     },
@@ -129,6 +195,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "关于"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informazioni"
           }
         }
       }
@@ -141,6 +213,12 @@
             "state": "translated",
             "value": "无法判定——头部转动不足，难以区分平面照片与静止的 3D 面部。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun esito: rotazione della testa insufficiente per distinguere un piano da un volto 3D fermo."
+          }
         }
       }
     },
@@ -151,6 +229,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "辅助功能"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibilità"
           }
         }
       }
@@ -163,6 +247,12 @@
             "state": "translated",
             "value": "添加"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi"
+          }
         }
       }
     },
@@ -173,6 +263,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加面容身份"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi identità"
           }
         }
       }
@@ -185,6 +281,12 @@
             "state": "translated",
             "value": "添加当前位置"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi posizione attuale"
+          }
         }
       }
     },
@@ -195,6 +297,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加当前网络"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi rete attuale"
           }
         }
       }
@@ -207,6 +315,12 @@
             "state": "translated",
             "value": "对齐后的面部"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volto allineato"
+          }
         }
       }
     },
@@ -217,6 +331,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "对齐输入"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immagine allineata"
           }
         }
       }
@@ -229,6 +349,12 @@
             "state": "translated",
             "value": "对齐：%@"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allineamento: %@"
+          }
         }
       }
     },
@@ -239,6 +365,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "允许 Glance 识别你的面容"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consenti a Glance di riconoscere il tuo volto"
           }
         }
       }
@@ -251,6 +383,12 @@
             "state": "translated",
             "value": "允许 Glance 解锁你的 Mac"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consenti a Glance di sbloccare il Mac"
+          }
         }
       }
     },
@@ -261,6 +399,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "还要求提供真实面部的证明。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Richiede anche la prova che il volto sia reale."
           }
         }
       }
@@ -273,6 +417,12 @@
             "state": "translated",
             "value": "动画"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Animazione"
+          }
         }
       }
     },
@@ -283,6 +433,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "动画样式"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stile animazione"
           }
         }
       }
@@ -295,6 +451,12 @@
             "state": "translated",
             "value": "任一信号触发即通过活体检测。全部未触发不算失败——扫描会继续进行。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne basta uno per superare il controllo di vitalità. Se nessuno scatta non è un errore: la scansione continua."
+          }
         }
       }
     },
@@ -305,6 +467,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "确定要清除\nGlance 的所有数据吗？"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuoi davvero cancellare\ntutti i dati di Glance?"
           }
         }
       }
@@ -317,6 +485,12 @@
             "state": "translated",
             "value": "认证以录入另一个面容"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autenticati per registrare un altro volto"
+          }
         }
       }
     },
@@ -327,6 +501,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "认证以重新录入此面容"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autenticati per registrare di nuovo questo volto"
           }
         }
       }
@@ -339,6 +519,12 @@
             "state": "translated",
             "value": "认证以重新录入你的面容"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autenticati per registrare di nuovo il tuo volto"
+          }
         }
       }
     },
@@ -349,6 +535,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "认证以使用面容实验室"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autenticati per usare Face Lab"
           }
         }
       }
@@ -361,6 +553,12 @@
             "state": "translated",
             "value": "认证以查看已录入的面容"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autenticati per vedere il volto registrato"
+          }
         }
       }
     },
@@ -371,6 +569,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "认证已取消或失败。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autenticazione annullata o non riuscita."
           }
         }
       }
@@ -383,6 +587,12 @@
             "state": "translated",
             "value": "失败后自动重试一次"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riprova una volta dopo un errore"
+          }
         }
       }
     },
@@ -393,6 +603,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "自动检查更新"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controlla automaticamente gli aggiornamenti"
           }
         }
       }
@@ -405,6 +621,12 @@
             "state": "translated",
             "value": "返回"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indietro"
+          }
         }
       }
     },
@@ -415,6 +637,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "行为"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comportamento"
           }
         }
       }
@@ -427,6 +655,12 @@
             "state": "translated",
             "value": "最佳匹配：%@ — 质心 %@，最大 %@"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Miglior corrispondenza: %@ — centroide %@, max %@"
+          }
         }
       }
     },
@@ -437,6 +671,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "眨眼"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battito di ciglia"
           }
         }
       }
@@ -449,6 +689,12 @@
             "state": "translated",
             "value": "请靠近一点"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avvicina il volto"
+          }
         }
       }
     },
@@ -459,6 +705,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "内建显示器"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schermo integrato"
           }
         }
       }
@@ -471,6 +723,12 @@
             "state": "translated",
             "value": "摄像头"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotocamera"
+          }
         }
       }
     },
@@ -481,6 +739,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "摄像头预览"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anteprima fotocamera"
           }
         }
       }
@@ -493,6 +757,12 @@
             "state": "translated",
             "value": "取消"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annulla"
+          }
         }
       }
     },
@@ -503,6 +773,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "采集样本"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acquisisci campione"
           }
         }
       }
@@ -515,6 +791,12 @@
             "state": "translated",
             "value": "%lld 个样本的采集质量"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualità di acquisizione per %lld campioni"
+          }
         }
       }
     },
@@ -525,6 +807,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "采集质量 • 未记录"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualità di acquisizione • non registrata"
           }
         }
       }
@@ -537,6 +825,12 @@
             "state": "translated",
             "value": "采集质量：%@"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualità di acquisizione: %@"
+          }
         }
       }
     },
@@ -547,6 +841,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "采集质量：—"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualità di acquisizione: —"
           }
         }
       }
@@ -559,6 +859,12 @@
             "state": "translated",
             "value": "此面容使用其他识别模型采集——需重新采集后才能用于解锁 Mac。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acquisito con un altro modello di riconoscimento: acquisiscilo di nuovo prima che questo volto possa sbloccare il Mac."
+          }
         }
       }
     },
@@ -569,6 +875,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "更改"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambia"
           }
         }
       }
@@ -581,6 +893,12 @@
             "state": "translated",
             "value": "更改密码"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambia password"
+          }
         }
       }
     },
@@ -591,6 +909,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "检查"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controlla"
           }
         }
       }
@@ -603,6 +927,12 @@
             "state": "translated",
             "value": "检查更新"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerca aggiornamenti"
+          }
         }
       }
     },
@@ -613,6 +943,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在检查…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controllo in corso…"
           }
         }
       }
@@ -625,6 +961,12 @@
             "state": "translated",
             "value": "检查你是真人而非照片。可能会增加解锁时间。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifica che tu sia una persona reale e non una foto. Può rallentare lo sblocco."
+          }
         }
       }
     },
@@ -635,6 +977,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "检查你是真人而非照片。可能会增加解锁时间。“轻量”提供基础保护；“严格”要求你眨眼或轻微转动头部。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifica che tu sia una persona reale e non una foto. Può rallentare lo sblocco. Leggera offre una protezione di base. Forte richiede di battere le ciglia o muovere un poco la testa."
           }
         }
       }
@@ -647,6 +995,12 @@
             "state": "translated",
             "value": "清除"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancella"
+          }
         }
       }
     },
@@ -657,6 +1011,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "清除所有数据"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancella tutti i dati"
           }
         }
       }
@@ -669,6 +1029,12 @@
             "state": "translated",
             "value": "关闭"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chiudi"
+          }
         }
       }
     },
@@ -679,6 +1045,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "最接近：%@ — 质心 %@，最大 %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Più vicino: %@ — centroide %@, max %@"
           }
         }
       }
@@ -691,6 +1063,12 @@
             "state": "translated",
             "value": "一致性：%@  运动：%@"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coerenza: %@  Movimento: %@"
+          }
         }
       }
     },
@@ -701,6 +1079,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "确认"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conferma"
           }
         }
       }
@@ -713,6 +1097,12 @@
             "state": "translated",
             "value": "确认——真实面部的证据"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conferma: indizio di un volto reale"
+          }
         }
       }
     },
@@ -723,6 +1113,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "继续"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continua"
           }
         }
       }
@@ -735,6 +1131,12 @@
             "state": "translated",
             "value": "无法对齐检测到的面部。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile allineare il volto rilevato."
+          }
         }
       }
     },
@@ -745,6 +1147,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法确认是活体——将指针悬停在刘海上重试。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile confermare un volto reale: passa sul notch per riprovare."
           }
         }
       }
@@ -757,6 +1165,12 @@
             "state": "translated",
             "value": "无法确认是活体。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile confermare un volto reale."
+          }
         }
       }
     },
@@ -767,6 +1181,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法为按键创建 CGEvent。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile creare il CGEvent per la digitazione."
           }
         }
       }
@@ -779,6 +1199,12 @@
             "state": "translated",
             "value": "找不到用于输入密码的登录窗口。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile trovare loginwindow in cui digitare la password."
+          }
         }
       }
     },
@@ -789,6 +1215,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "找不到此 Mac 的位置。请确保 Wi-Fi 已开启，然后重试。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile trovare la posizione del Mac. Controlla che il Wi-Fi sia acceso e riprova."
           }
         }
       }
@@ -801,6 +1233,12 @@
             "state": "translated",
             "value": "无法为 Core ML 准备对齐后的面部图像。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile preparare l'immagine del volto allineato per Core ML."
+          }
         }
       }
     },
@@ -811,6 +1249,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "致谢"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riconoscimenti"
           }
         }
       }
@@ -823,6 +1267,12 @@
             "state": "translated",
             "value": "信号一旦触发将在整个扫描期间保持——重置后可重新测试。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un indizio scattato resta valido per tutta la scansione: azzera per riprovare."
+          }
         }
       }
     },
@@ -833,6 +1283,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "解密失败。存储的凭证可能已损坏。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decifratura non riuscita. La credenziale salvata potrebbe essere danneggiata."
           }
         }
       }
@@ -845,6 +1301,12 @@
             "state": "translated",
             "value": "默认"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Predefinito"
+          }
         }
       }
     },
@@ -855,6 +1317,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimina"
           }
         }
       }
@@ -867,6 +1335,12 @@
             "state": "translated",
             "value": "删除 %@"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimina %@"
+          }
         }
       }
     },
@@ -877,6 +1351,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除此已录入的面容？"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminare questo volto registrato?"
           }
         }
       }
@@ -889,6 +1369,12 @@
             "state": "translated",
             "value": "否决——照片伪装的证据"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rifiuto: indizio di un falso"
+          }
         }
       }
     },
@@ -899,6 +1385,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "深度/姿态"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profondità/posa"
           }
         }
       }
@@ -911,6 +1403,12 @@
             "state": "translated",
             "value": "检测"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rilevamento"
+          }
         }
       }
     },
@@ -921,6 +1419,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "检测距离"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Distanza di rilevamento"
           }
         }
       }
@@ -933,6 +1437,12 @@
             "state": "translated",
             "value": "检测到设备"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dispositivo rilevato"
+          }
         }
       }
     },
@@ -943,6 +1453,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "设备覆盖：%@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sovrapposizione dispositivo: %@"
           }
         }
       }
@@ -955,6 +1471,12 @@
             "state": "translated",
             "value": "微暗"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attenua"
+          }
         }
       }
     },
@@ -965,6 +1487,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "显示于"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schermo acceso"
           }
         }
       }
@@ -977,6 +1505,12 @@
             "state": "translated",
             "value": "分布重叠——暂无单一阈值能完美区分这些样本。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le distribuzioni si sovrappongono: nessuna soglia separa ancora perfettamente questi campioni."
+          }
         }
       }
     },
@@ -987,6 +1521,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "边缘补光"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luce sui bordi"
           }
         }
       }
@@ -999,6 +1539,12 @@
             "state": "translated",
             "value": "任一否决信号触发都会直接导致面容解锁失败，且优先于任何确认信号。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne basta uno per far fallire lo sblocco col volto, e annulla qualsiasi conferma."
+          }
         }
       }
     },
@@ -1009,6 +1555,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "嵌入器：%@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modello: %@"
           }
         }
       }
@@ -1021,6 +1573,12 @@
             "state": "translated",
             "value": "嵌入向量：%lld 个数值"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vettore: %lld numeri"
+          }
         }
       }
     },
@@ -1031,6 +1589,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "启用面容解锁"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attiva sblocco col volto"
           }
         }
       }
@@ -1043,6 +1607,12 @@
             "state": "translated",
             "value": "加密失败。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cifratura non riuscita."
+          }
         }
       }
     },
@@ -1053,6 +1623,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "录入"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registra"
           }
         }
       }
@@ -1065,6 +1641,12 @@
             "state": "translated",
             "value": "录入另一个面容"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registra un altro volto"
+          }
         }
       }
     },
@@ -1075,6 +1657,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "录入多个面容身份，以便多人使用 Glance，或适配配件（如眼镜）、不同表情或新光照环境。这能提升识别质量。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registra identità separate per usare Glance con più persone, accessori (es. occhiali), espressioni o nuove condizioni di luce. Il riconoscimento migliora."
           }
         }
       }
@@ -1087,6 +1675,12 @@
             "state": "translated",
             "value": "无法读取已录入的面容"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile leggere i volti registrati"
+          }
         }
       }
     },
@@ -1097,6 +1691,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "请输入名称。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inserisci un nome."
           }
         }
       }
@@ -1109,6 +1709,12 @@
             "state": "translated",
             "value": "输入名称…"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inserisci un nome..."
+          }
         }
       }
     },
@@ -1119,6 +1725,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "请输入密码。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inserisci una password."
           }
         }
       }
@@ -1131,6 +1743,12 @@
             "state": "translated",
             "value": "输入密码…"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inserisci la password..."
+          }
         }
       }
     },
@@ -1141,6 +1759,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "输入你的密码"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inserisci la tua password"
           }
         }
       }
@@ -1153,6 +1777,12 @@
             "state": "translated",
             "value": "外接显示器"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schermo esterno"
+          }
         }
       }
     },
@@ -1163,6 +1793,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "眼睛纵横比下降后恢复——照片无法眨眼。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il rapporto di apertura degli occhi è calato e risalito: una foto non può battere le ciglia."
           }
         }
       }
@@ -1175,6 +1811,12 @@
             "state": "translated",
             "value": "已触发"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SCATTATO"
+          }
         }
       }
     },
@@ -1185,6 +1827,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "面容"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volto"
           }
         }
       }
@@ -1197,6 +1845,12 @@
             "state": "translated",
             "value": "面容实验室"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Face Lab"
+          }
         }
       }
     },
@@ -1207,6 +1861,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "面容实验室——本地人脸识别（调试）"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Face Lab — Riconoscimento del volto sul dispositivo (debug)"
           }
         }
       }
@@ -1219,6 +1879,12 @@
             "state": "translated",
             "value": "Mac 面容解锁"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sblocco col volto per Mac"
+          }
         }
       }
     },
@@ -1229,6 +1895,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "面容已采集"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volto acquisito"
           }
         }
       }
@@ -1241,6 +1913,12 @@
             "state": "translated",
             "value": "面容数据"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dati del volto"
+          }
         }
       }
     },
@@ -1251,6 +1929,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "面容检测时长"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durata rilevamento volto"
           }
         }
       }
@@ -1263,6 +1947,12 @@
             "state": "translated",
             "value": "面容已加密"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volto cifrato"
+          }
         }
       }
     },
@@ -1273,6 +1963,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "面容录入"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registrazione del volto"
           }
         }
       }
@@ -1285,6 +1981,12 @@
             "state": "translated",
             "value": "未识别出面容——将指针悬停在刘海上重试。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volto non riconosciuto: passa sul notch per riprovare."
+          }
         }
       }
     },
@@ -1295,6 +1997,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "未识别出面容。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volto non riconosciuto."
           }
         }
       }
@@ -1307,6 +2015,12 @@
             "state": "translated",
             "value": "面容解锁已开启，但尚未存储密码。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo sblocco col volto è attivo, ma non è ancora salvata una password."
+          }
         }
       }
     },
@@ -1317,6 +2031,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "面容解锁已开启，但会话已锁定——请先在“密码”设置中认证一次。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo sblocco col volto è attivo, ma la sessione è bloccata: autenticati una volta dalle impostazioni Password."
           }
         }
       }
@@ -1329,6 +2049,12 @@
             "state": "translated",
             "value": "检测到面容数：%lld"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volti rilevati: %lld"
+          }
         }
       }
     },
@@ -1339,6 +2065,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "更远"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Più lontano"
           }
         }
       }
@@ -1351,6 +2083,12 @@
             "state": "translated",
             "value": "特征指纹使用了意外的元素类型。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La stampa delle caratteristiche usa un tipo di elemento imprevisto."
+          }
         }
       }
     },
@@ -1361,6 +2099,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在定位…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ricerca posizione…"
           }
         }
       }
@@ -1373,6 +2117,12 @@
             "state": "translated",
             "value": "拟合残差：%@  探针残差：%@  偏差：%@"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Residuo adattamento: %@  Residuo sonda: %@  Eccesso: %@"
+          }
         }
       }
     },
@@ -1383,6 +2133,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "平面 vs 3D"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Piatto o 3D"
           }
         }
       }
@@ -1395,6 +2151,12 @@
             "state": "translated",
             "value": "平面 vs 3D 诊断"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostica piatto o 3D"
+          }
         }
       }
     },
@@ -1405,6 +2167,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "请按照\n屏幕上的指引操作"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Segui le indicazioni\nsullo schermo"
           }
         }
       }
@@ -1417,6 +2185,12 @@
             "state": "translated",
             "value": "通用"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generali"
+          }
         }
       }
     },
@@ -1424,6 +2198,12 @@
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glance"
+          }
+        },
+        "it": {
           "stringUnit": {
             "state": "translated",
             "value": "Glance"
@@ -1439,6 +2219,12 @@
             "state": "translated",
             "value": "Glance 设置"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impostazioni di Glance"
+          }
         }
       }
     },
@@ -1449,6 +2235,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Glance 无法读取数据"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glance non riesce a leggere i suoi dati"
           }
         }
       }
@@ -1461,6 +2253,12 @@
             "state": "translated",
             "value": "Glance %@。关闭"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glance è %@. Spegni"
+          }
         }
       }
     },
@@ -1471,6 +2269,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Glance 不如 Apple 的面容 ID 或触控 ID 安全。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glance non è sicuro quanto FaceID o TouchID di Apple."
           }
         }
       }
@@ -1483,6 +2287,12 @@
             "state": "translated",
             "value": "Glance 已关闭"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glance è spento"
+          }
         }
       }
     },
@@ -1493,6 +2303,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Glance 已关闭。开启"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glance è spento. Accendi"
           }
         }
       }
@@ -1505,6 +2321,12 @@
             "state": "translated",
             "value": "Glance 已开启"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glance è acceso"
+          }
         }
       }
     },
@@ -1515,6 +2337,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "在重新开启“定位”权限之前，Glance 将在所有位置暂停。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glance è in pausa ovunque finché non riattivi l'accesso alla posizione."
           }
         }
       }
@@ -1527,6 +2355,12 @@
             "state": "translated",
             "value": "Glance 需要“定位”权限才能添加地点。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per aggiungere un luogo, Glance ha bisogno dell'accesso alla posizione."
+          }
         }
       }
     },
@@ -1537,6 +2371,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Glance 已开启"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glance acceso"
           }
         }
       }
@@ -1549,6 +2389,12 @@
             "state": "translated",
             "value": "Glance 已暂停"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glance in pausa"
+          }
         }
       }
     },
@@ -1559,6 +2405,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "眩光遮罩"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maschera riflessi"
           }
         }
       }
@@ -1571,6 +2423,12 @@
             "state": "translated",
             "value": "眩光测量区域"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zona di misura dei riflessi"
+          }
         }
       }
     },
@@ -1581,6 +2439,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "光泽/眩光"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lucido/riflesso"
           }
         }
       }
@@ -1593,6 +2457,12 @@
             "state": "translated",
             "value": "在光线太暗、看不清你的面容时，屏幕边缘会发出柔光。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Illumina i bordi dello schermo quando è troppo buio per vedere il volto."
+          }
         }
       }
     },
@@ -1603,6 +2473,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "授权"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Concedi"
           }
         }
       }
@@ -1615,6 +2491,12 @@
             "state": "translated",
             "value": "已授权"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Concesso"
+          }
         }
       }
     },
@@ -1625,6 +2507,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "触感反馈"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feedback aptico"
           }
         }
       }
@@ -1637,6 +2525,12 @@
             "state": "translated",
             "value": "严格"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forte"
+          }
         }
       }
     },
@@ -1647,6 +2541,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "严格：任一否决信号触发即判定扫描失败；必须至少有一个确认信号触发才能通过。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forte: un indizio di rifiuto fa fallire la scansione; serve almeno un indizio di conferma per superarla."
           }
         }
       }
@@ -1659,6 +2559,12 @@
             "state": "translated",
             "value": "留出的鼻部关键点偏离平面拟合——面部具有真实深度。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I punti del naso esclusi non rientrano nel piano: il volto ha una profondità reale."
+          }
         }
       }
     },
@@ -1669,6 +2575,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "我已了解"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ho capito"
           }
         }
       }
@@ -1681,6 +2593,12 @@
             "state": "translated",
             "value": "识别"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identifica"
+          }
         }
       }
     },
@@ -1691,6 +2609,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "面容身份"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identità"
           }
         }
       }
@@ -1703,6 +2627,12 @@
             "state": "translated",
             "value": "空闲"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inattivo"
+          }
         }
       }
     },
@@ -1713,6 +2643,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "在锁屏上显示"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indica sulla schermata di blocco"
           }
         }
       }
@@ -1725,6 +2661,12 @@
             "state": "translated",
             "value": "它使用 Mac 的标准网络摄像头，旨在提供便利，而非高安全级别的身份验证。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa la normale webcam del Mac ed è pensato per la comodità, non per un'autenticazione ad alta sicurezza."
+          }
         }
       }
     },
@@ -1735,6 +2677,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "数据是在另一台 Mac 上加密的，可能是在迁移或通过“时间机器”恢复之前。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "È stato cifrato su un altro Mac, probabilmente prima di una migrazione o di un ripristino Time Machine. "
           }
         }
       }
@@ -1747,6 +2695,12 @@
             "state": "translated",
             "value": "钥匙串条目格式异常。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'elemento del Portachiavi ha un formato imprevisto."
+          }
         }
       }
     },
@@ -1757,6 +2711,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "未找到钥匙串条目。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elemento del Portachiavi non trovato."
           }
         }
       }
@@ -1769,6 +2729,12 @@
             "state": "translated",
             "value": "关键点：%lld   点对：%lld   已拒绝：%lld"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Punti: %lld   Coppie: %lld   Scartati: %lld"
+          }
         }
       }
     },
@@ -1779,6 +2745,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "面部出现大片平整的镜面反光——是玻璃/屏幕眩光，而非皮肤细小的漫反射。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grande riflesso piatto proprio sul volto: riflesso di vetro o schermo, non i piccoli lucidi sparsi della pelle."
           }
         }
       }
@@ -1791,6 +2763,12 @@
             "state": "translated",
             "value": "登录时启动"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri all'avvio"
+          }
         }
       }
     },
@@ -1801,6 +2779,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "左眼纵横比：%@  右眼纵横比：%@  鼻部偏移：%@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EAR sinistro: %@  EAR destro: %@  Scarto naso: %@"
           }
         }
       }
@@ -1813,6 +2797,12 @@
             "state": "translated",
             "value": "更宽松"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meno severo"
+          }
         }
       }
     },
@@ -1823,6 +2813,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "轻量"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leggera"
           }
         }
       }
@@ -1835,6 +2831,12 @@
             "state": "translated",
             "value": "“轻量”提供基础保护。“严格”要求你眨眼或轻微转动头部。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leggera offre una protezione di base. Forte richiede di battere le ciglia o muovere un poco la testa."
+          }
         }
       }
     },
@@ -1845,6 +2847,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "轻量：仅运行否决信号。未被明确拒绝的都视为活体。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leggera: agiscono solo gli indizi di rifiuto. Tutto ciò che non è respinto è considerato reale."
           }
         }
       }
@@ -1857,6 +2865,12 @@
             "state": "translated",
             "value": "活体——自动确认（轻量模式）"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reale: confermato automaticamente (modalità Leggera)"
+          }
         }
       }
     },
@@ -1867,6 +2881,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "活体——经%@确认"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reale: confermato da %@"
           }
         }
       }
@@ -1879,6 +2899,12 @@
             "state": "translated",
             "value": "活体"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vitalità"
+          }
         }
       }
     },
@@ -1889,6 +2915,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "活体检测"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Controllo di vitalità"
           }
         }
       }
@@ -1901,6 +2933,12 @@
             "state": "translated",
             "value": "正在载入面容实验室…"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caricamento di Face Lab…"
+          }
         }
       }
     },
@@ -1911,6 +2949,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "位置 %lld"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luogo %lld"
           }
         }
       }
@@ -1923,6 +2967,12 @@
             "state": "translated",
             "value": "\"定位\"权限已关闭"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accesso alla posizione disattivato"
+          }
         }
       }
     },
@@ -1933,6 +2983,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "定位已关闭"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posizione disattivata"
           }
         }
       }
@@ -1945,6 +3001,12 @@
             "state": "translated",
             "value": "位置"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luoghi"
+          }
         }
       }
     },
@@ -1955,6 +3017,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "输入过程中锁屏已解除——已停止输入。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schermata di blocco chiusa durante la digitazione: interrotta."
           }
         }
       }
@@ -1967,6 +3035,12 @@
             "state": "translated",
             "value": "日志"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registro"
+          }
         }
       }
     },
@@ -1977,6 +3051,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "看向前方"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda al centro"
           }
         }
       }
@@ -1989,6 +3069,12 @@
             "state": "translated",
             "value": "正在寻找你的面容…"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerco il tuo volto…"
+          }
         }
       }
     },
@@ -1999,6 +3085,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "弱光"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poca luce"
           }
         }
       }
@@ -2011,6 +3103,12 @@
             "state": "translated",
             "value": "稍微低头"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abbassa un poco il mento"
+          }
         }
       }
     },
@@ -2021,6 +3119,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "匹配"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CORRISPONDE"
           }
         }
       }
@@ -2033,6 +3137,12 @@
             "state": "translated",
             "value": "macOS 不允许在 Mac 锁定时启动 iPhone 摄像头，因此 Glance 在锁屏上使用其他摄像头。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS non permette di avviare la fotocamera dell'iPhone con il Mac bloccato, quindi sulla schermata di blocco Glance ne usa un'altra."
+          }
         }
       }
     },
@@ -2043,6 +3153,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "主显示器"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schermo principale"
           }
         }
       }
@@ -2055,6 +3171,12 @@
             "state": "translated",
             "value": "标记为本人（这是我）"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Segna come autentico (sono io)"
+          }
         }
       }
     },
@@ -2065,6 +3187,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "标记为他人（不是我）"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Segna come impostore (non sono io)"
           }
         }
       }
@@ -2077,6 +3205,12 @@
             "state": "translated",
             "value": "匹配置信度"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affidabilità della corrispondenza"
+          }
         }
       }
     },
@@ -2087,6 +3221,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "已匹配 %@（相似度 %@，%@）。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trovato %@ alle %@, %@."
           }
         }
       }
@@ -2099,6 +3239,12 @@
             "state": "translated",
             "value": "模式"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modalità"
+          }
         }
       }
     },
@@ -2109,6 +3255,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "更多信息"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altre informazioni"
           }
         }
       }
@@ -2121,6 +3273,12 @@
             "state": "translated",
             "value": "更严格"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Più severo"
+          }
         }
       }
     },
@@ -2131,6 +3289,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "不匹配"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NON CORRISPONDE"
           }
         }
       }
@@ -2143,6 +3307,12 @@
             "state": "translated",
             "value": "名称"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome"
+          }
         }
       }
     },
@@ -2153,6 +3323,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "为此面容命名"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dai un nome a questo volto"
           }
         }
       }
@@ -2165,6 +3341,12 @@
             "state": "translated",
             "value": "下一步"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avanti"
+          }
         }
       }
     },
@@ -2175,6 +3357,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "无面部"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun volto"
           }
         }
       }
@@ -2187,6 +3375,12 @@
             "state": "translated",
             "value": "画面中未检测到面部。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun volto nell'inquadratura."
+          }
         }
       }
     },
@@ -2197,6 +3391,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "未检测到面部——将指针悬停在刘海上重试。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun volto rilevato: passa sul notch per riprovare."
           }
         }
       }
@@ -2209,6 +3409,12 @@
             "state": "translated",
             "value": "未检测到面部。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun volto rilevato."
+          }
         }
       }
     },
@@ -2219,6 +3425,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有启用的面容身份——重新启用至少一个后，面容解锁才能识别。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessuna identità attiva: lo sblocco col volto non riconoscerà nessuno finché non ne riattivi una."
           }
         }
       }
@@ -2231,6 +3443,12 @@
             "state": "translated",
             "value": "尚未录入面容身份——使用“添加面容身份”进行引导式九姿态采集。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessuna identità registrata: esegui l'acquisizione guidata in nove pose con Aggiungi identità."
+          }
         }
       }
     },
@@ -2241,6 +3459,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "尚未录入面容身份。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessuna identità registrata."
           }
         }
       }
@@ -2253,6 +3477,12 @@
             "state": "translated",
             "value": "暂无活体检测帧。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ancora nessun fotogramma di vitalità."
+          }
         }
       }
     },
@@ -2263,6 +3493,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "未采集样本"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun campione acquisito"
           }
         }
       }
@@ -2275,6 +3511,12 @@
             "state": "translated",
             "value": "暂不"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No, grazie"
+          }
         }
       }
     },
@@ -2285,6 +3527,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "鼻部偏移随头部偏航变化——鼻子不在眼部平面上，因此不是平面。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo scarto del naso segue la rotazione della testa: il naso è fuori dal piano degli occhi, quindi non è piatto."
           }
         }
       }
@@ -2297,6 +3545,12 @@
             "state": "translated",
             "value": "不受信任"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non attendibile"
+          }
         }
       }
     },
@@ -2307,6 +3561,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "未删除任何数据，Glance 也不会覆盖它——在此问题解决前，录入将被阻止。退出并重新打开 Glance 以重试。如果持续失败，说明会话密钥已与此数据不匹配：请在“密码”标签页中移除已存储的密码以同时清除两者，然后重新设置。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non è stato cancellato nulla e Glance non lo sovrascriverà: la registrazione è bloccata finché il problema non si risolve. Chiudi e riapri Glance per riprovare. Se continua a fallire, la chiave di sessione non corrisponde più a questi dati: rimuovi la password salvata dalla scheda Password per cancellare entrambi, poi configura di nuovo."
           }
         }
       }
@@ -2319,6 +3579,12 @@
             "state": "translated",
             "value": "仅拒绝明显的照片伪装。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Respinge solo i falsi evidenti."
+          }
         }
       }
     },
@@ -2329,6 +3595,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "仅在受信任的地点\n或受信任的网络中使用 Glance。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa Glance solo in luoghi\no reti attendibili."
           }
         }
       }
@@ -2341,6 +3613,12 @@
             "state": "translated",
             "value": "仅在受信任的地点使用 Glance"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa Glance solo in luoghi attendibili"
+          }
         }
       }
     },
@@ -2351,6 +3629,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开辅助功能设置"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri impostazioni Accessibilità"
           }
         }
       }
@@ -2363,6 +3647,12 @@
             "state": "translated",
             "value": "打开地点设置"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri impostazioni Luoghi"
+          }
         }
       }
     },
@@ -2373,6 +3663,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开设置"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apri Impostazioni"
           }
         }
       }
@@ -2385,6 +3681,12 @@
             "state": "translated",
             "value": "密码"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password"
+          }
         }
       }
     },
@@ -2395,6 +3697,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "密码和面容录入已移除。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password e registrazione del volto rimosse."
           }
         }
       }
@@ -2407,6 +3715,12 @@
             "state": "translated",
             "value": "密码不能为空。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La password non può essere vuota."
+          }
         }
       }
     },
@@ -2417,6 +3731,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "密码已加密"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password cifrata"
           }
         }
       }
@@ -2429,6 +3749,12 @@
             "state": "translated",
             "value": "已暂停——不在受信任的地点。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In pausa: non sei in un luogo attendibile."
+          }
         }
       }
     },
@@ -2439,6 +3765,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "待定——尚未判定"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In attesa: nessuna decisione"
           }
         }
       }
@@ -2451,6 +3783,12 @@
             "state": "translated",
             "value": "缺少权限"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permesso mancante"
+          }
         }
       }
     },
@@ -2461,6 +3799,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "权限"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permessi"
           }
         }
       }
@@ -2473,6 +3817,12 @@
             "state": "translated",
             "value": "地点"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luoghi"
+          }
         }
       }
     },
@@ -2483,6 +3833,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "解锁时播放声音"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riproduci un suono allo sblocco"
           }
         }
       }
@@ -2495,6 +3851,12 @@
             "state": "translated",
             "value": "预览"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anteprima"
+          }
         }
       }
     },
@@ -2505,6 +3867,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "预览边缘补光"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anteprima luce sui bordi"
           }
         }
       }
@@ -2517,6 +3885,12 @@
             "state": "translated",
             "value": "预览 ✓"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anteprima ✓"
+          }
         }
       }
     },
@@ -2527,6 +3901,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "预览 ✗"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anteprima ✗"
           }
         }
       }
@@ -2539,6 +3919,12 @@
             "state": "translated",
             "value": "退出"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esci"
+          }
         }
       }
     },
@@ -2549,6 +3935,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "稍微抬头"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alza un poco il mento"
           }
         }
       }
@@ -2561,6 +3953,12 @@
             "state": "translated",
             "value": "重新采集"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acquisisci di nuovo"
+          }
         }
       }
     },
@@ -2571,6 +3969,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "识别"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riconoscimento"
           }
         }
       }
@@ -2583,6 +3987,12 @@
             "state": "translated",
             "value": "识别"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riconosci"
+          }
         }
       }
     },
@@ -2593,6 +4003,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "已识别——正在解锁…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riconosciuto: sblocco in corso…"
           }
         }
       }
@@ -2605,6 +4021,12 @@
             "state": "translated",
             "value": "请至少记录一个“本人”样本和一个“他人”样本以获取建议。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registra almeno un campione autentico e uno impostore per avere un suggerimento."
+          }
         }
       }
     },
@@ -2615,6 +4037,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "刷新摄像头列表"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiorna elenco fotocamere"
           }
         }
       }
@@ -2627,6 +4055,12 @@
             "state": "translated",
             "value": "移除"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimuovi"
+          }
         }
       }
     },
@@ -2637,6 +4071,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除密码"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimuovi password"
           }
         }
       }
@@ -2649,6 +4089,12 @@
             "state": "translated",
             "value": "重置信号"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Azzera indizi"
+          }
         }
       }
     },
@@ -2659,6 +4105,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "悬停刘海时重试"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riprova passando sul notch"
           }
         }
       }
@@ -2671,6 +4123,12 @@
             "state": "translated",
             "value": "运行“识别”，然后标记那究竟是你还是他人——在不同光照、角度和表情下分别进行，并换一个人再次标记，以查看两组分数分布的实际落点。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esegui Identifica, poi indica se eri davvero tu o qualcun altro: fallo con luci, angoli ed espressioni diverse, e anche con un'altra persona, per vedere dove cadono le due distribuzioni di punteggio."
+          }
         }
       }
     },
@@ -2681,6 +4139,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "运行中"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In esecuzione"
           }
         }
       }
@@ -2693,6 +4157,12 @@
             "state": "translated",
             "value": "选择摄像头"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seleziona fotocamera"
+          }
         }
       }
     },
@@ -2703,6 +4173,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "可多选"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selezione multipla"
           }
         }
       }
@@ -2715,6 +4191,12 @@
             "state": "translated",
             "value": "选择多个触发 Glance 的选项。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scegli più opzioni per attivare Glance."
+          }
         }
       }
     },
@@ -2725,6 +4207,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "发送"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invia"
           }
         }
       }
@@ -2737,6 +4225,12 @@
             "state": "translated",
             "value": "发送反馈"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invia feedback"
+          }
         }
       }
     },
@@ -2747,6 +4241,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "会话已锁定。请先通过触控 ID 认证，然后才能存储或使用密码。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La sessione è bloccata. Autenticati con Touch ID prima di salvare o usare la password."
           }
         }
       }
@@ -2759,6 +4259,12 @@
             "state": "translated",
             "value": "会话已锁定。请通过触控 ID 认证以访问已录入的面容。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La sessione è bloccata. Autenticati con Touch ID per accedere ai volti registrati."
+          }
         }
       }
     },
@@ -2769,6 +4275,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "会话已锁定——已录入的面容已加密，暂时无法读取或保存。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sessione bloccata: i volti registrati sono cifrati e per ora non si possono leggere né salvare."
           }
         }
       }
@@ -2781,6 +4293,12 @@
             "state": "translated",
             "value": "设置密码"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imposta password"
+          }
         }
       }
     },
@@ -2791,6 +4309,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "设置面容\n识别"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configura il riconoscimento\ndel volto"
           }
         }
       }
@@ -2803,6 +4327,12 @@
             "state": "translated",
             "value": "设置面容解锁"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configura lo sblocco col volto"
+          }
         }
       }
     },
@@ -2813,6 +4343,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "设置 Glance"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configura Glance"
           }
         }
       }
@@ -2825,6 +4361,12 @@
             "state": "translated",
             "value": "设置密码"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imposta una password"
+          }
         }
       }
     },
@@ -2835,6 +4377,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "设置"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impostazioni"
           }
         }
       }
@@ -2847,6 +4395,12 @@
             "state": "translated",
             "value": "微光：%@  最大微光区域：%@（自 %@ 起计入）"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lucentezza: %@  Zona lucida più ampia: %@ (conta da %@)"
+          }
         }
       }
     },
@@ -2857,6 +4411,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "显示动画"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra animazione"
           }
         }
       }
@@ -2869,6 +4429,12 @@
             "state": "translated",
             "value": "在菜单栏中显示"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra nella barra dei menu"
+          }
         }
       }
     },
@@ -2879,6 +4445,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "显示预览"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra anteprima"
           }
         }
       }
@@ -2891,6 +4463,12 @@
             "state": "translated",
             "value": "相似度"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Somiglianza"
+          }
         }
       }
     },
@@ -2901,6 +4479,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "缓慢移动头部\n填满圆圈"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muovi lentamente la testa\nper riempire il cerchio"
           }
         }
       }
@@ -2913,6 +4497,12 @@
             "state": "translated",
             "value": "镜面反射：%@  聚簇：%@  裁剪：%lldpx  遮罩：%@ %@"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speculare: %@  Gruppo: %@  Ritaglio: %lldpx  Maschera: %@ %@"
+          }
         }
       }
     },
@@ -2923,6 +4513,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "镜面反射：—（本帧无原始分辨率裁剪）"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speculare: — (nessun ritaglio a risoluzione nativa in questo fotogramma)"
           }
         }
       }
@@ -2935,6 +4531,12 @@
             "state": "translated",
             "value": "照片伪装——被%@否决"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falso: respinto da %@"
+          }
         }
       }
     },
@@ -2945,6 +4547,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "开始"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avvia"
           }
         }
       }
@@ -2957,6 +4565,12 @@
             "state": "translated",
             "value": "开始引导设置"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inizia la configurazione"
+          }
         }
       }
     },
@@ -2967,6 +4581,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "停止"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ferma"
           }
         }
       }
@@ -2979,6 +4599,12 @@
             "state": "translated",
             "value": "已停止"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermo"
+          }
         }
       }
     },
@@ -2989,6 +4615,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "强度"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intensità"
           }
         }
       }
@@ -3001,6 +4633,12 @@
             "state": "translated",
             "value": "样式"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stile"
+          }
         }
       }
     },
@@ -3011,6 +4649,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "建议阈值：%@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soglia suggerita: %@"
           }
         }
       }
@@ -3023,6 +4667,12 @@
             "state": "translated",
             "value": "系统默认"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Predefinito di sistema"
+          }
         }
       }
     },
@@ -3033,6 +4683,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "解锁 Mac 时显示的动画"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'animazione che compare quando sblocchi il Mac"
           }
         }
       }
@@ -3045,6 +4701,12 @@
             "state": "translated",
             "value": "阈值"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soglia"
+          }
         }
       }
     },
@@ -3055,6 +4717,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "阈值校准"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calibrazione della soglia"
           }
         }
       }
@@ -3067,6 +4735,12 @@
             "state": "translated",
             "value": "阈值：%@"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soglia: %@"
+          }
         }
       }
     },
@@ -3077,6 +4751,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "太靠下"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Troppo in basso"
           }
         }
       }
@@ -3089,6 +4769,12 @@
             "state": "translated",
             "value": "太靠左"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Troppo a sinistra"
+          }
         }
       }
     },
@@ -3099,6 +4785,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "太靠右"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Troppo a destra"
           }
         }
       }
@@ -3111,6 +4803,12 @@
             "state": "translated",
             "value": "太靠近左下角"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Troppo in basso a sinistra"
+          }
         }
       }
     },
@@ -3121,6 +4819,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "太靠近右下角"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Troppo in basso a destra"
           }
         }
       }
@@ -3133,6 +4837,12 @@
             "state": "translated",
             "value": "太靠近左上角"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Troppo in alto a sinistra"
+          }
         }
       }
     },
@@ -3143,6 +4853,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "太靠近右上角"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Troppo in alto a destra"
           }
         }
       }
@@ -3155,6 +4871,12 @@
             "state": "translated",
             "value": "太靠上"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Troppo in alto"
+          }
         }
       }
     },
@@ -3165,6 +4887,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "触发方式"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attivazione"
           }
         }
       }
@@ -3177,6 +4905,12 @@
             "state": "translated",
             "value": "空闲时关闭"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spegni quando inattivo"
+          }
         }
       }
     },
@@ -3187,6 +4921,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "开启条件"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accendi quando"
           }
         }
       }
@@ -3199,6 +4939,12 @@
             "state": "translated",
             "value": "将头稍微向左转"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gira un poco la testa a sinistra"
+          }
         }
       }
     },
@@ -3209,6 +4955,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "将头稍微向右转"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gira un poco la testa a destra"
           }
         }
       }
@@ -3221,6 +4973,12 @@
             "state": "translated",
             "value": "类型"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipo"
+          }
         }
       }
     },
@@ -3231,6 +4989,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "解锁"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sblocca"
           }
         }
       }
@@ -3243,6 +5007,12 @@
             "state": "translated",
             "value": "解锁会话以查看已录入的面容身份。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sblocca la sessione per vedere le identità registrate."
+          }
         }
       }
     },
@@ -3253,6 +5023,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "使用它"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usala"
           }
         }
       }
@@ -3265,6 +5041,12 @@
             "state": "translated",
             "value": "用于面容录入和解锁 Mac"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serve per registrare il volto e per sbloccare il Mac"
+          }
         }
       }
     },
@@ -3275,6 +5057,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "在此 Mac 上设置了多人时，用于区分已录入的面容。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serve a distinguere i volti registrati quando più persone sono configurate su questo Mac."
           }
         }
       }
@@ -3287,6 +5075,12 @@
             "state": "translated",
             "value": "极暗"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Molto scuro"
+          }
         }
       }
     },
@@ -3297,6 +5091,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vision 未为此图像生成特征指纹。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vision non ha prodotto la stampa delle caratteristiche per questa immagine."
           }
         }
       }
@@ -3309,6 +5109,12 @@
             "state": "translated",
             "value": "正在等待权限…"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In attesa del permesso…"
+          }
         }
       }
     },
@@ -3319,6 +5125,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "警告"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attenzione"
           }
         }
       }
@@ -3331,6 +5143,12 @@
             "state": "translated",
             "value": "光泽/眩光信号的测量结果。暗色：面部椭圆之外或眼部/嘴部（忽略）。红色：计入的白色眩光。青色：微光——计入的有色反光。黄色：遮罩排除的眩光。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cosa ha misurato l'indizio lucido/riflesso. Scurito: fuori dall'ovale del volto, oppure occhi/bocca (ignorati). Rosso: riflesso bianco conteggiato. Ciano: lucentezza, riflesso colorato conteggiato. Giallo: riflesso escluso dalla maschera."
+          }
         }
       }
     },
@@ -3341,6 +5159,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "范围内"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entro"
           }
         }
       }
@@ -3353,6 +5177,12 @@
             "state": "translated",
             "value": "%@内"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entro %@"
+          }
         }
       }
     },
@@ -3363,6 +5193,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "偏航：%@  俯仰：%@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imbardata: %@  Beccheggio: %@"
           }
         }
       }
@@ -3375,6 +5211,12 @@
             "state": "translated",
             "value": "一切就绪"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutto pronto"
+          }
         }
       }
     },
@@ -3385,6 +5227,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法读取已录入的面容，因此未保存任何内容——现在写入会覆盖原有数据。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile leggere i volti registrati, quindi non è stato salvato nulla: scrivere ora li sovrascriverebbe."
           }
         }
       }
@@ -3397,6 +5245,12 @@
             "state": "translated",
             "value": "需要你的密码来解锁 Mac。密码经过加密并安全存储在你的设备上。Glance 完全离线工作，你的密码绝不会离开你的 Mac。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La password serve per sbloccare il Mac. È cifrata e conservata in modo sicuro sul dispositivo. Glance funziona completamente offline, quindi la password non lascia mai il Mac."
+          }
         }
       }
     },
@@ -3407,6 +5261,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "质心 %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "centroide %@"
           }
         }
       }
@@ -3419,6 +5279,12 @@
             "state": "translated",
             "value": "glance 已锁定"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "glance è bloccato"
+          }
         }
       }
     },
@@ -3429,6 +5295,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "glance 已暂停——不在受信任的地点"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "glance è in pausa: non sei in un luogo attendibile"
           }
         }
       }
@@ -3441,6 +5313,12 @@
             "state": "translated",
             "value": "glance 需要“%@”权限"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "glance richiede l'accesso: %@"
+          }
         }
       }
     },
@@ -3451,6 +5329,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "活体（经%@确认）"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vitalità tramite %@"
           }
         }
       }
@@ -3463,6 +5347,12 @@
             "state": "translated",
             "value": "活体通过"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vitalità superata"
+          }
         }
       }
     },
@@ -3473,6 +5363,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "活体检测已关闭"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vitalità disattivata"
           }
         }
       }
@@ -3485,6 +5381,12 @@
             "state": "translated",
             "value": "最大 %@"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "max %@"
+          }
         }
       }
     },
@@ -3495,6 +5397,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "运行中"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "acceso"
           }
         }
       }
@@ -3507,6 +5415,12 @@
             "state": "translated",
             "value": "已暂停"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in pausa"
+          }
         }
       }
     },
@@ -3518,6 +5432,12 @@
             "state": "translated",
             "value": "已过期"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "non aggiornato"
+          }
         }
       }
     },
@@ -3528,6 +5448,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "“按下空格键时”会直接读取键盘以检测锁屏上的空格键，这需要“辅助功能”权限——与 glance 输入你的密码所用的权限相同。请在“隐私与安全性”→“辅助功能”中开启 glance，然后退出并重新打开 glance。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Con la barra spaziatrice” legge direttamente la tastiera per rilevare la barra spaziatrice sulla schermata di blocco, e richiede Accessibilità: lo stesso permesso che glance usa per digitare la password. Attiva glance in Privacy e sicurezza → Accessibilità, poi chiudilo e riaprilo."
           }
         }
       }

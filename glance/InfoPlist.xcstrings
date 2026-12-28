@@ -9,6 +9,12 @@
             "state": "translated",
             "value": "glance"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "glance"
+          }
         }
       }
     },
@@ -20,6 +26,12 @@
             "state": "translated",
             "value": "glance 使用摄像头在本地识别你的面容以解锁 Mac，并在设置中录入和预览面容。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "glance usa la fotocamera, solo sul dispositivo, per riconoscere il tuo volto e sbloccare il Mac, e per registrarlo e vederlo in anteprima nelle Impostazioni."
+          }
         }
       }
     },
@@ -27,6 +39,12 @@
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ""
+          }
+        },
+        "it": {
           "stringUnit": {
             "state": "translated",
             "value": ""
@@ -42,6 +60,12 @@
             "state": "translated",
             "value": "glance 仅使用你的位置来判断你是否处于受信任的 Wi-Fi 网络或受信任的地点。位置信息绝不会离开你的 Mac。"
           }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "glance usa la posizione solo per verificare se sei su una rete Wi-Fi attendibile o in un luogo attendibile. Non lascia mai il Mac."
+          }
         }
       }
     },
@@ -52,6 +76,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "glance 仅使用你的位置来判断你是否处于受信任的 Wi-Fi 网络或受信任的地点。位置信息绝不会离开你的 Mac。"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "glance usa la posizione solo per verificare se sei su una rete Wi-Fi attendibile o in un luogo attendibile. Non lascia mai il Mac."
           }
         }
       }
