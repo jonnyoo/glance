@@ -48,7 +48,7 @@ struct PlacesSettingsPage: View {
             AddLocationPopup(
                 name: $newLocationName,
                 radius: $newLocationRadius,
-                placeholder: "Location \(settings.trustedLocations.count + 1)",
+                placeholder: String(localized: "Location \(settings.trustedLocations.count + 1)"),
                 isFinding: isFindingLocation,
                 error: locationError,
                 onConfirm: saveLocation
@@ -121,8 +121,8 @@ struct PlacesSettingsPage: View {
     private var introState: some View {
         SettingsIntroView(
             icon: "location.fill",
-            title: "Places",
-            subtitle: "Only use Glance in trusted\nplaces or on trusted networks.",
+            title: String(localized: "Places"),
+            subtitle: String(localized: "Only use Glance in trusted\nplaces or on trusted networks."),
             buttonTitle: introButtonTitle,
             isButtonEnabled: !isWaitingForPermission,
             warning: placesMonitor.isPermissionDenied
@@ -138,7 +138,7 @@ struct PlacesSettingsPage: View {
     }
 
     private var introButtonTitle: String {
-        if isWaitingForPermission { return "Waiting for permission…" }
+        if isWaitingForPermission { return String(localized: "Waiting for permission…") }
         return placesMonitor.isPermissionDenied ? "Open System Settings" : "Turn on"
     }
 
@@ -153,7 +153,7 @@ struct PlacesSettingsPage: View {
             SettingsGroup {
                 statusRow
                 SettingsGroupDivider()
-                SettingsRowContent(title: "Only use Glance in trusted places") {
+                SettingsRowContent(title: String(localized: "Only use Glance in trusted places")) {
                     GlanceToggle(isOn: Binding(
                         get: { settings.placesEnabled },
                         set: { newValue in
@@ -162,7 +162,7 @@ struct PlacesSettingsPage: View {
                     ))
                 }
                 SettingsGroupDivider()
-                SettingsRowContent(title: "Indicate on lock screen") {
+                SettingsRowContent(title: String(localized: "Indicate on lock screen")) {
                     GlanceToggle(isOn: $settings.placesShowsLockScreenNotice)
                 }
             }
@@ -171,7 +171,7 @@ struct PlacesSettingsPage: View {
             networksGroup
 
             sectionHeader(
-                "Locations",
+                String(localized: "Locations"),
                 info: "Mac locations are estimated from nearby Wi-Fi, so they're only accurate to tens of metres."
             )
             locationsGroup
@@ -205,7 +205,7 @@ struct PlacesSettingsPage: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
-                SettingsActionButton(title: "Open Settings", action: placesMonitor.openLocationSettings)
+                SettingsActionButton(title: String(localized: "Open Settings"), action: placesMonitor.openLocationSettings)
             }
             .padding(.horizontal, SettingsMetrics.rowHorizontalInset)
             .padding(.vertical, 10)
@@ -269,11 +269,11 @@ struct PlacesSettingsPage: View {
                 .transition(.collapseBlur)
             }
             SettingsRowContent(
-                title: "Add current network",
+                title: String(localized: "Add current network"),
                 subtitle: placesMonitor.currentSSID ?? "Not connected to Wi-Fi"
             ) {
                 SettingsActionButton(
-                    title: "Add",
+                    title: String(localized: "Add"),
                     isEnabled: placesMonitor.canAddCurrentNetwork,
                     action: {
                         withAnimation(SettingsMetrics.rowTransitionAnimation) {
@@ -291,15 +291,15 @@ struct PlacesSettingsPage: View {
         SettingsGroup {
             ForEach(settings.trustedLocations) { location in
                 VStack(spacing: 0) {
-                    SettingsRowContent(title: location.name, subtitle: "Within \(location.radius.title)") {
+                    SettingsRowContent(title: location.name, subtitle: String(localized: "Within \(location.radius.title)")) {
                         removeButton { placesMonitor.removeLocation(location) }
                     }
                     SettingsGroupDivider()
                 }
                 .transition(.collapseBlur)
             }
-            SettingsRowContent(title: "Add current location") {
-                SettingsActionButton(title: "Add", isEnabled: placesMonitor.isAuthorized) {
+            SettingsRowContent(title: String(localized: "Add current location")) {
+                SettingsActionButton(title: String(localized: "Add"), isEnabled: placesMonitor.isAuthorized) {
                     locationError = nil
                     withAnimation(SettingsMetrics.popupAnimation) { isAddingLocation = true }
                 }
@@ -398,7 +398,7 @@ private struct AddLocationPopup: View {
             }
 
             SettingsGroup {
-                SettingsRowContent(title: "Name") {
+                SettingsRowContent(title: String(localized: "Name")) {
                     TextField("", text: $name, prompt: Text(placeholder))
                         .textFieldStyle(.plain)
                         .multilineTextAlignment(.trailing)
@@ -408,7 +408,7 @@ private struct AddLocationPopup: View {
                         .onSubmit(onConfirm)
                 }
                 SettingsGroupDivider()
-                SettingsRowContent(title: "Within") {
+                SettingsRowContent(title: String(localized: "Within")) {
                     SettingsMenuPickerPill(label: radius.title) {
                         ForEach(PlaceRadius.allCases) { option in
                             Button(option.title) { radius = option }

@@ -183,12 +183,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
         menu.addItem(.separator())
 
-        let settingsItem = NSMenuItem(title: "Settings", action: #selector(openSettingsWindow), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: String(localized: "Settings"), action: #selector(openSettingsWindow), keyEquivalent: ",")
         settingsItem.target = self
         settingsItem.image = NSImage(systemSymbolName: "gearshape.fill", accessibilityDescription: nil)
         menu.addItem(settingsItem)
 
-        let quitItem = NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: String(localized: "Quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quitItem.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: nil)
         menu.addItem(quitItem)
 
@@ -226,21 +226,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         let isPausedByPlaces = !environment.placesMonitor.allowsUnlock
         statusItem.button?.toolTip = hasProblem
             ? Self.permissionSummary(missing)
-            : (isLocked ? "glance is locked" : (isPausedByPlaces ? "glance is paused — not at a trusted place" : nil))
+            : (isLocked ? String(localized: "glance is locked") : (isPausedByPlaces ? String(localized: "glance is paused — not at a trusted place") : nil))
 
         permissionMenuItem?.isHidden = !hasProblem
         if hasProblem {
-            permissionMenuItem?.title = Self.permissionSummary(missing) + " — Fix in Settings"
+            permissionMenuItem?.title = String(localized: "\(Self.permissionSummary(missing)) — Fix in Settings")
             permissionMenuItem?.image = NSImage(
                 systemSymbolName: "exclamationmark.triangle.fill",
-                accessibilityDescription: "Permission missing"
+                accessibilityDescription: String(localized: "Permission missing")
             )
         }
     }
 
     private static func permissionSummary(_ missing: [GlancePermission]) -> String {
-        let names = missing.map { $0 == .camera ? "Camera" : "Accessibility" }
-        return "glance needs " + names.joined(separator: " and ") + " access"
+        let names = missing.map { $0 == .camera ? String(localized: "Camera") : String(localized: "Accessibility") }
+        return String(localized: "glance needs \(names.joined(separator: String(localized: " and "))) access")
     }
 
     /// Custom mark, not an SF Symbol. A single-scale vector asset reports its design size with no scaling metadata, so left
@@ -489,9 +489,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         case .notRequired: return nil
         case .trusted(.network(let ssid)): return .init(title: ssid, isTrusted: true)
         case .trusted(.location(let name)): return .init(title: name, isTrusted: true)
-        case .pending: return .init(title: "Checking…", isTrusted: false)
-        case .untrusted: return .init(title: "Not trusted", isTrusted: false)
-        case .noPermission: return .init(title: "Location off", isTrusted: false)
+        case .pending: return .init(title: String(localized: "Checking…"), isTrusted: false)
+        case .untrusted: return .init(title: String(localized: "Not trusted"), isTrusted: false)
+        case .noPermission: return .init(title: String(localized: "Location off"), isTrusted: false)
         }
     }
 
@@ -599,14 +599,14 @@ private final class StatusTilesView: NSView {
     func update(session: SessionState, places: PlacesTile?) {
         switch session {
         case .on:
-            sessionTile.configure(image: Self.glanceIcon(crossedOut: false), tint: .labelColor, title: "Glance is on")
+            sessionTile.configure(image: Self.glanceIcon(crossedOut: false), tint: .labelColor, title: String(localized: "Glance is on"))
         case .paused:
             // On, but Places is holding it back here — the mark stays, dimmed.
-            sessionTile.configure(image: Self.glanceIcon(crossedOut: false), tint: .secondaryLabelColor, title: "Glance paused")
+            sessionTile.configure(image: Self.glanceIcon(crossedOut: false), tint: .secondaryLabelColor, title: String(localized: "Glance paused"))
         case .off:
-            sessionTile.configure(image: Self.glanceIcon(crossedOut: true), tint: .secondaryLabelColor, title: "Glance is off")
+            sessionTile.configure(image: Self.glanceIcon(crossedOut: true), tint: .secondaryLabelColor, title: String(localized: "Glance is off"))
         }
-        sessionTile.setAccessibilityLabel(session == .off ? "Glance is off. Turn on" : "Glance is \(session == .paused ? "paused" : "on"). Turn off")
+        sessionTile.setAccessibilityLabel(session == .off ? String(localized: "Glance is off. Turn on") : String(localized: "Glance is \(session == .paused ? String(localized: "paused") : String(localized: "on")). Turn off"))
 
         if let places {
             let symbol = places.isTrusted ? "location.fill" : "location.slash.fill"

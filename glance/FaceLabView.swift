@@ -123,9 +123,9 @@ struct FaceLabView: View {
                     Circle()
                         .fill(controller.camera.isRunning ? .green : .gray)
                         .frame(width: 10, height: 10)
-                    Text(controller.camera.isRunning ? "Running" : "Stopped")
+                    Text(controller.camera.isRunning ? String(localized: "Running") : String(localized: "Stopped"))
                     Spacer()
-                    Button(controller.camera.isRunning ? "Stop" : "Start") {
+                    Button(controller.camera.isRunning ? String(localized: "Stop") : String(localized: "Start")) {
                         if controller.camera.isRunning {
                             controller.stop()
                         } else {
@@ -240,14 +240,14 @@ struct FaceLabView: View {
                 Divider()
 
                 cueGroup(
-                    title: "Deny — evidence of a spoof",
-                    caption: "Either one firing fails face unlock outright, and overrides any confirmation.",
+                    title: String(localized: "Deny — evidence of a spoof"),
+                    caption: String(localized: "Either one firing fails face unlock outright, and overrides any confirmation."),
                     cues: LivenessCue.allCases.filter { $0.role == .deny }
                 )
 
                 cueGroup(
-                    title: "Confirm — evidence of a real face",
-                    caption: "Any one firing passes liveness. None firing is not a failure — the scan just keeps looking.",
+                    title: String(localized: "Confirm — evidence of a real face"),
+                    caption: String(localized: "Any one firing passes liveness. None firing is not a failure — the scan just keeps looking."),
                     cues: LivenessCue.allCases.filter { $0.role == .confirm }
                 )
 
@@ -270,11 +270,11 @@ struct FaceLabView: View {
         let (color, label): (Color, String) = {
             switch decision {
             case .pending:
-                return (.secondary, "Pending — nothing decided yet")
+                return (.secondary, String(localized: "Pending — nothing decided yet"))
             case .confirmed(let cue):
-                return (.green, cue.map { "Live — confirmed by \($0.title)" } ?? "Live — auto-confirmed (Light mode)")
+                return (.green, cue.map { String(localized: "Live — confirmed by \($0.title)") } ?? String(localized: "Live — auto-confirmed (Light mode)"))
             case .denied(let cue):
-                return (.red, "Spoof — denied by \(cue.title)")
+                return (.red, String(localized: "Spoof — denied by \(cue.title)"))
             }
         }()
         return HStack(spacing: 10) {

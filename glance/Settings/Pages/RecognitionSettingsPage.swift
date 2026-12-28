@@ -52,7 +52,7 @@ struct RecognitionSettingsPage: View {
         VStack(alignment: .leading, spacing: 20) {
             SettingsGroup {
                 SettingsOptionSliderRowContent(
-                    title: "Match confidence",
+                    title: String(localized: "Match confidence"),
                     stepLabels: MatchConfidenceLevel.allCases.map(\.title),
                     index: matchConfidenceIndex,
                     stopCount: MatchConfidenceLevel.allCases.count
@@ -61,7 +61,7 @@ struct RecognitionSettingsPage: View {
                 SettingsGroupDivider()
 
                 SettingsOptionSliderRowContent(
-                    title: "Detection distance",
+                    title: String(localized: "Detection distance"),
                     stepLabels: DetectionDistanceLevel.allCases.map(\.title),
                     index: detectionDistanceIndex,
                     stopCount: DetectionDistanceLevel.allCases.count
@@ -69,11 +69,11 @@ struct RecognitionSettingsPage: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                SettingsSectionTitle(text: "Liveness")
+                SettingsSectionTitle(text: String(localized: "Liveness"))
                 SettingsGroup {
                     SettingsRowContent(
-                        title: "Liveness detection",
-                        subtitle: "Checks that you're a live person, not a photo. May increase unlock time.",
+                        title: String(localized: "Liveness detection"),
+                        subtitle: String(localized: "Checks that you're a live person, not a photo. May increase unlock time."),
                         subtitleMaxWidth: SettingsMetrics.rowSubtitleMaxWidth
                     ) {
                         GlanceToggle(isOn: $settings.livenessChecksEnabled)
@@ -88,22 +88,22 @@ struct RecognitionSettingsPage: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .center) {
-                    SettingsSectionTitle(text: "Low light")
+                    SettingsSectionTitle(text: String(localized: "Low light"))
                     edgeLightPreviewButton
                         .padding(.top, SettingsMetrics.sectionTitleVerticalPadding)
                         .padding(.trailing, SettingsMetrics.sectionTitleHorizontalInset)
                 }
                 SettingsGroup {
                     SettingsRowContent(
-                        title: "Edge light",
-                        subtitle: "Glows around the screen edges when it's too dark to see your face.",
+                        title: String(localized: "Edge light"),
+                        subtitle: String(localized: "Glows around the screen edges when it's too dark to see your face."),
                         subtitleMaxWidth: SettingsMetrics.rowSubtitleMaxWidth
                     ) {
                         GlanceToggle(isOn: $settings.edgeLightEnabled)
                     }
                     SettingsGroupDivider()
                     SettingsOptionSliderRowContent(
-                        title: "Turn on when",
+                        title: String(localized: "Turn on when"),
                         stepLabels: EdgeLightSensitivity.allCases.map(\.title),
                         index: edgeLightSensitivityIndex,
                         stopCount: EdgeLightSensitivity.allCases.count
@@ -194,9 +194,9 @@ private enum MatchConfidenceLevel: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .lessStrict: return "Less strict"
-        case .standard: return "Default"
-        case .moreStrict: return "More strict"
+        case .lessStrict: return String(localized: "Less strict")
+        case .standard: return String(localized: "Default")
+        case .moreStrict: return String(localized: "More strict")
         }
     }
 
@@ -231,10 +231,10 @@ private enum DetectionDistanceLevel: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .close: return "Close"
-        case .standard: return "Default"
+        case .close: return String(localized: "Close")
+        case .standard: return String(localized: "Default")
         case .far: return "Far"
-        case .farther: return "Farther"
+        case .farther: return String(localized: "Farther")
         }
     }
 

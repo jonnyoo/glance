@@ -602,17 +602,17 @@ struct GlanceOffStateView: View {
         if isDataUnreadable {
             SettingsIntroView(
                 icon: "lock.trianglebadge.exclamationmark.fill",
-                title: "Glance can't read its data",
-                subtitle: "It was encrypted on another Mac, likely before a migration or Time Machine restore. "
+                title: String(localized: "Glance can't read its data"),
+                subtitle: String(localized: "It was encrypted on another Mac, likely before a migration or Time Machine restore. ")
                     + "Clear all data to set Glance up again.",
-                buttonTitle: "Clear all data",
+                buttonTitle: String(localized: "Clear all data"),
                 action: { withAnimation(SettingsMetrics.popupAnimation) { isConfirmingClear = true } }
             )
             .clearAllDataPopup(isPresented: $isConfirmingClear)
         } else {
             SettingsIntroView(
                 icon: "lock.fill",
-                title: "Glance is off",
+                title: String(localized: "Glance is off"),
                 buttonTitle: isUnlocking ? "Authenticating…" : "Turn on",
                 isButtonEnabled: !isUnlocking,
                 caption: error,
@@ -836,8 +836,8 @@ struct UnlockAnimationPicker: View {
 
     var body: some View {
         SettingsLabeledOptionRow(
-            title: "Style",
-            subtitle: "The animation that appears when unlocking your Mac"
+            title: String(localized: "Style"),
+            subtitle: String(localized: "The animation that appears when unlocking your Mac")
         ) {
             ForEach(UnlockAnimationStyle.selectableCases) { style in
                 SettingsOptionTile(
@@ -926,8 +926,8 @@ struct LivenessModePicker: View {
 
     var body: some View {
         SettingsLabeledOptionRow(
-            title: "Strength",
-            subtitle: "Light includes basic protection. Heavy requires you to blink or slightly move your head."
+            title: String(localized: "Strength"),
+            subtitle: String(localized: "Light includes basic protection. Heavy requires you to blink or slightly move your head.")
         ) {
             ForEach(LivenessMode.allCases) { mode in
                 SettingsOptionTile(
@@ -966,7 +966,7 @@ struct UnlockTriggerPicker: View {
     var isEnabled: Bool = true
 
     var body: some View {
-        SettingsLabeledOptionRow(title: "Triggers", subtitle: "Select multiple") {
+        SettingsLabeledOptionRow(title: String(localized: "Triggers"), subtitle: String(localized: "Select multiple")) {
             UnlockTriggerTiles(
                 selection: $selection,
                 tileWidth: SettingsMetrics.triggerOptionPreviewSize.width

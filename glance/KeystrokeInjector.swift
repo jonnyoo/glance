@@ -22,11 +22,11 @@ enum KeystrokeError: LocalizedError {
         case .accessibilityNotGranted:
             return "Accessibility permission required. Open System Settings → Privacy & Security → Accessibility and enable glance."
         case .eventCreationFailed:
-            return "Couldn't create CGEvent for keystroke."
+            return String(localized: "Couldn't create CGEvent for keystroke.")
         case .lockScreenDismissed:
-            return "Lock screen dismissed mid-injection — stopped typing."
+            return String(localized: "Lock screen dismissed mid-injection — stopped typing.")
         case .loginWindowNotFound:
-            return "Couldn't find loginwindow to type the password into."
+            return String(localized: "Couldn't find loginwindow to type the password into.")
         }
     }
 }

@@ -246,7 +246,7 @@ final class OnboardingController {
     /// `identities.first`: "redo" replaces it in place, or enrolls someone new.
     static func startEnrollmentOnly() {
         Task { @MainActor in
-            guard await unlockForEnrollment(reason: "Authenticate to re-enroll your face") else { return }
+            guard await unlockForEnrollment(reason: String(localized: "Authenticate to re-enroll your face")) else { return }
             let store = FaceEnrollmentStore.shared
             store.reloadIfUnlocked()
             let existing = store.identities.first
@@ -261,7 +261,7 @@ final class OnboardingController {
     /// alongside whoever is already enrolled; name starts empty rather than `defaultName`.
     static func startAddIdentity() {
         Task { @MainActor in
-            guard await unlockForEnrollment(reason: "Authenticate to enroll another face") else { return }
+            guard await unlockForEnrollment(reason: String(localized: "Authenticate to enroll another face")) else { return }
             FaceEnrollmentStore.shared.reloadIfUnlocked()
             present(target: .newIdentity, prefillName: "")
         }
@@ -271,7 +271,7 @@ final class OnboardingController {
     /// samples wholesale, keeping its id and enrollment date.
     static func startRecapture(of identity: FaceIdentity) {
         Task { @MainActor in
-            guard await unlockForEnrollment(reason: "Authenticate to re-enroll this face") else { return }
+            guard await unlockForEnrollment(reason: String(localized: "Authenticate to re-enroll this face")) else { return }
             FaceEnrollmentStore.shared.reloadIfUnlocked()
             present(target: .replacing(identity.id), prefillName: identity.name)
         }
@@ -357,7 +357,7 @@ final class OnboardingController {
     /// the user on the title.
     private let cameraRevealTimeout: Duration = .seconds(5)
     /// Shown alone at the start, then as the center instruction once the camera is up.
-    static let centerInstruction = "Look Center"
+    static let centerInstruction = String(localized: "Look Center")
 
     // Enrollment distance — fixed, deliberately independent of the unlock "Detection
     // distance" setting so people can enroll from where they actually sit. Frames are
@@ -442,14 +442,14 @@ final class OnboardingController {
 
         var instruction: String {
             switch self {
-            case .left: return "Too far left"
-            case .topLeft: return "Too far toward the top left"
-            case .up: return "Too far up"
-            case .topRight: return "Too far toward the top right"
-            case .right: return "Too far right"
-            case .bottomRight: return "Too far toward the bottom right"
-            case .down: return "Too far down"
-            case .bottomLeft: return "Too far toward the bottom left"
+            case .left: return String(localized: "Too far left")
+            case .topLeft: return String(localized: "Too far toward the top left")
+            case .up: return String(localized: "Too far up")
+            case .topRight: return String(localized: "Too far toward the top right")
+            case .right: return String(localized: "Too far right")
+            case .bottomRight: return String(localized: "Too far toward the bottom right")
+            case .down: return String(localized: "Too far down")
+            case .bottomLeft: return String(localized: "Too far toward the bottom left")
             }
         }
     }
@@ -459,10 +459,10 @@ final class OnboardingController {
 
         var instruction: String {
             switch self {
-            case .turnRight: return "Turn your head a little to the right"
-            case .turnLeft: return "Turn your head a little to the left"
-            case .chinUp: return "Raise your chin a little"
-            case .chinDown: return "Lower your chin a little"
+            case .turnRight: return String(localized: "Turn your head a little to the right")
+            case .turnLeft: return String(localized: "Turn your head a little to the left")
+            case .chinUp: return String(localized: "Raise your chin a little")
+            case .chinDown: return String(localized: "Lower your chin a little")
             }
         }
     }
@@ -528,14 +528,14 @@ final class OnboardingController {
     /// Copy shown under the camera: pose guidance, a closer-up prompt, or the
     /// completion line.
     var enrollmentInstruction: String {
-        if enrollmentComplete { return "Face captured" }
+        if enrollmentComplete { return String(localized: "Face captured") }
         guard cameraRevealed else { return Self.centerInstruction }
         if let excessiveTurn { return excessiveTurn.instruction }
-        if isTooFar { return "Bring your face closer" }
+        if isTooFar { return String(localized: "Bring your face closer") }
         guard centerCaptured else {
             return centerCorrection?.instruction ?? Self.centerInstruction
         }
-        return "Slowly move your head\nto fill the circle"
+        return String(localized: "Slowly move your head\nto fill the circle")
     }
 
     /// Where the head is currently turned, for the ring's live indicator.
@@ -1252,7 +1252,7 @@ final class OnboardingController {
     func confirmName() {
         let trimmed = pendingName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            nameError = "Enter a name."
+            nameError = String(localized: "Enter a name.")
             return
         }
         // Skipped silently in the full setup flow, where the store is still locked and
@@ -1316,7 +1316,7 @@ final class OnboardingController {
         guard !isSavingPassword else { return false }
         let trimmed = password
         guard !trimmed.isEmpty else {
-            passwordError = "Enter a password."
+            passwordError = String(localized: "Enter a password.")
             return false
         }
         isSavingPassword = true
@@ -1328,7 +1328,7 @@ final class OnboardingController {
 
         do {
             try await Task.detached(priority: .userInitiated) {
-                try await SecureCredentialManager.unlockSession(reason: "Set up Glance")
+                try await SecureCredentialManager.unlockSession(reason: String(localized: "Set up Glance"))
             }.value
 
             // Only now that the session key exists can samples be encrypted and saved.

@@ -6,6 +6,7 @@
 //  cues override CONFIRM cues unconditionally; a confirm cue's absence is never a failure.
 //
 
+import Foundation
 import CoreGraphics
 
 /// One cue's latest reading. `confidence` 0 is always an abstention, never a reading of
@@ -37,11 +38,11 @@ enum LivenessCue: String, CaseIterable, Hashable, Identifiable {
 
     nonisolated var title: String {
         switch self {
-        case .glossGlare: return "Gloss/glare"
-        case .deviceDetected: return "Device detected"
-        case .flatVs3D: return "Flat vs 3D"
-        case .depthPose: return "Depth/pose"
-        case .blink: return "Blink"
+        case .glossGlare: return String(localized: "Gloss/glare")
+        case .deviceDetected: return String(localized: "Device detected")
+        case .flatVs3D: return String(localized: "Flat vs 3D")
+        case .depthPose: return String(localized: "Depth/pose")
+        case .blink: return String(localized: "Blink")
         }
     }
 
@@ -55,11 +56,11 @@ enum LivenessCue: String, CaseIterable, Hashable, Identifiable {
     /// One-line explanation of what firing actually means, for Face Lab.
     nonisolated var explanation: String {
         switch self {
-        case .glossGlare: return "Large flat specular highlight on the face itself — glass/screen glare rather than skin's small scattered shine."
-        case .deviceDetected: return "A device-shaped rectangle overlaps the face — a phone or tablet held up."
-        case .flatVs3D: return "Held-out nose points miss the plane fit — the face has real depth."
-        case .depthPose: return "Nose offset tracks head yaw — the nose sits off the eye plane, so this isn't flat."
-        case .blink: return "Eye aspect ratio dipped and recovered — a photo cannot blink."
+        case .glossGlare: return String(localized: "Large flat specular highlight on the face itself — glass/screen glare rather than skin's small scattered shine.")
+        case .deviceDetected: return String(localized: "A device-shaped rectangle overlaps the face — a phone or tablet held up.")
+        case .flatVs3D: return String(localized: "Held-out nose points miss the plane fit — the face has real depth.")
+        case .depthPose: return String(localized: "Nose offset tracks head yaw — the nose sits off the eye plane, so this isn't flat.")
+        case .blink: return String(localized: "Eye aspect ratio dipped and recovered — a photo cannot blink.")
         }
     }
 }
@@ -78,15 +79,15 @@ enum LivenessMode: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .light: return "Light"
-        case .heavy: return "Heavy"
+        case .light: return String(localized: "Light")
+        case .heavy: return String(localized: "Heavy")
         }
     }
 
     var summary: String {
         switch self {
-        case .light: return "Only rejects obvious spoofs."
-        case .heavy: return "Also requires proof of a real face."
+        case .light: return String(localized: "Only rejects obvious spoofs.")
+        case .heavy: return String(localized: "Also requires proof of a real face.")
         }
     }
 }
