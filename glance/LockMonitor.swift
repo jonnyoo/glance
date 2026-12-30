@@ -39,6 +39,8 @@ final class LockMonitor {
     /// Observers track `eventCount` (changes on every event, even repeats of the same kind) then read `lastEvent`.
     private(set) var lastEvent: LockEventKind?
     private(set) var eventCount: Int = 0
+    /// UI feedback only. A previous lock's notification cannot confirm a new attempt.
+    private(set) var screenUnlockCount = 0
 
     private var distributedObservers: [NSObjectProtocol] = []
     private var workspaceObservers: [NSObjectProtocol] = []
@@ -75,6 +77,7 @@ final class LockMonitor {
         ) { [weak self] _ in
             // Bumped first and unconditionally: an injection in flight on another thread reads this to stop typing.
             LockScreenGuard.noteUnlock()
+            self?.screenUnlockCount += 1
             self?.isScreenLocked = false
             self?.record(.screenUnlocked)
         })
