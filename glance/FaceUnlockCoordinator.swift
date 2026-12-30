@@ -44,6 +44,9 @@ final class FaceUnlockCoordinator {
 
     private(set) var statusMessage = "Idle"
     private(set) var lastOutcome: String?
+    /// Short, non-identifying guidance for the unlocked General page only.
+    private(set) var lastUnlockNotice: String?
+    private var pendingFeedback: UnlockFeedback?
 
     private var hasArmedForCurrentLock = false
     /// The current arm is the Places "paused here" notice, not a face-unlock arm — so the gate opening must replace it.
@@ -119,6 +122,8 @@ final class FaceUnlockCoordinator {
 
     private func evaluateTrigger() {
         guard LockMonitor.isScreenActuallyLocked() else {
+            // Let disarm() finish a confirmed animation, but never start one from a face match alone.
+            resolveFeedback()
             hasArmedForCurrentLock = false
             hasAutoRetriedForCurrentLock = false
             suppressSpaceMonitorUntilUnlocked = false
@@ -199,6 +204,7 @@ final class FaceUnlockCoordinator {
     }
 
     private func disarmOverlay() {
+        pendingFeedback = nil
         isShowingPlacesNotice = false
         scanTask?.cancel()
         scanTask = nil
@@ -290,6 +296,8 @@ final class FaceUnlockCoordinator {
             }
         }
         scanTask?.cancel()
+        pendingFeedback = nil
+        lastUnlockNotice = nil
         scanGeneration &+= 1
         let generation = scanGeneration
         scanTask = Task { [weak self] in
@@ -333,11 +341,18 @@ final class FaceUnlockCoordinator {
         EdgeLightController.shared.hide()
 
         switch outcome {
-        case .matched:
-            // The unlock already happened inside observeScanWindow — this only decides whether anything is shown about it.
-            if showsUI {
-                NotchOverlayController.shared.finish(success: true)
-            }
+        case .recognized(let submitted, let previousUnlockCount):
+            // Stop capture before waiting for macOS. A new scan or disarm cancels this task.
+            let feedback = UnlockFeedback(unlockCountBeforeSubmission: previousUnlockCount,
+                                          deadline: .now + .seconds(3), showsUI: showsUI)
+            pendingFeedback = feedback
+            resolveFeedback(submitted: submitted)
+            guard pendingFeedback != nil else { return }
+            do {
+                try await Task.sleep(until: feedback.deadline, clock: .continuous)
+            } catch { return }
+            guard generation == scanGeneration, !Task.isCancelled else { return }
+            resolveFeedback()
         case .consistentlyWrongFace:
             statusMessage = "Face not recognized."
             if showsUI {
@@ -385,8 +400,34 @@ final class FaceUnlockCoordinator {
         }
     }
 
+    /// Called on submission (the notification may have arrived during the await), on the
+    /// existing settled unlock event, and once at the deadline. No polling or automatic retry.
+    private func resolveFeedback(submitted: Bool = true) {
+        guard let feedback = pendingFeedback else { return }
+        let result = feedback.state(submitted: submitted, unlockCount: lockMonitor.screenUnlockCount,
+                                    stillLocked: LockMonitor.isScreenActuallyLocked(), now: .now)
+        switch result {
+        case .waiting:
+            statusMessage = "Waiting for macOS to unlock…"
+            return
+        case .confirmed:
+            statusMessage = "Screen unlocked."
+            if feedback.showsUI { NotchOverlayController.shared.finish(success: true) }
+        case .notSubmitted, .unconfirmed:
+            let notice = result == .notSubmitted
+                ? "Glance couldn't submit the last unlock request. Check permissions and session status."
+                : "macOS didn't confirm the last unlock. Check your saved password before trying again."
+            statusMessage = notice
+            lastUnlockNotice = notice
+            if feedback.showsUI, NotchOverlayController.shared.phase == .scanning {
+                NotchOverlayController.shared.finish(success: false)
+            }
+        }
+        pendingFeedback = nil
+    }
+
     private enum ScanOutcome {
-        case matched
+        case recognized(submitted: Bool, previousUnlockCount: Int)
         case consistentlyWrongFace
         /// A deny cue (glare, device rectangle) fired — actively rejected as a spoof regardless of match. Same failure path as `.consistentlyWrongFace`.
         case spoofSuspected
@@ -501,11 +542,13 @@ final class FaceUnlockCoordinator {
                 // Stop before typing
                 suppressSpaceMonitorUntilUnlocked = true
                 spaceKeyMonitor.stop()
+                let previousUnlockCount = lockMonitor.screenUnlockCount
                 UnlockSound.armIfEnabled()
                 if !(await pocController.injectStoredPassword(requireAuthoritativeLock: true)) {
                     UnlockSound.disarm()
+                    return .recognized(submitted: false, previousUnlockCount: previousUnlockCount)
                 }
-                return .matched
+                return .recognized(submitted: true, previousUnlockCount: previousUnlockCount)
             }
 
             try? await Task.sleep(nanoseconds: 20_000_000)

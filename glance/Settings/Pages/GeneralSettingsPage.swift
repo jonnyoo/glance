@@ -103,6 +103,9 @@ struct GeneralSettingsPage: View {
 
     private var unlockedState: some View {
         VStack(alignment: .leading, spacing: SettingsMetrics.rowSpacing) {
+            if let notice = coordinator.lastUnlockNotice {
+                SettingsCaption(text: notice)
+            }
             SettingsGroup {
                 SettingsRowContent(title: "Launch at login") {
                     GlanceToggle(isOn: Binding(
